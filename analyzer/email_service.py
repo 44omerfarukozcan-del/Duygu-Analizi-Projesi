@@ -1,5 +1,8 @@
+import json
 import logging
 import secrets
+import urllib.error
+import urllib.request
 from datetime import timedelta
 from typing import Optional, Tuple
 
@@ -10,6 +13,47 @@ from django.utils import timezone
 from .models import EmailVerificationCode
 
 logger = logging.getLogger(__name__)
+
+
+def _send_email(subject: str, text_body: str, to_email: str, html_body: Optional[str] = None) -> None:
+    """
+    Canlı sunucuda (Contabo vb. SMTP engelli ortamlarda) .env içinde RESEND_API_KEY tanımlıysa
+    Resend HTTP API kullanır; aksi halde mevcut Gmail SMTP üzerinden gönderir.
+    """
+    resend_key = getattr(settings, 'RESEND_API_KEY', '').strip()
+    if resend_key:
+        payload = {
+            'from': getattr(settings, 'RESEND_FROM_EMAIL', 'Kurum Sesi <bildirim@kurumsesi.com>'),
+            'to': [to_email],
+            'subject': subject,
+            'text': text_body,
+        }
+        if html_body:
+            payload['html'] = html_body
+        req = urllib.request.Request(
+            'https://api.resend.com/emails',
+            data=json.dumps(payload).encode('utf-8'),
+            headers={
+                'Authorization': f'Bearer {resend_key}',
+                'Content-Type': 'application/json',
+                'User-Agent': 'KurumSesi/1.0',
+            },
+            method='POST',
+        )
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            if resp.status >= 400:
+                raise RuntimeError(f"Resend HTTP {resp.status}")
+        return
+
+    msg = EmailMultiAlternatives(
+        subject=subject,
+        body=text_body,
+        from_email=settings.DEFAULT_FROM_EMAIL,
+        to=[to_email],
+    )
+    if html_body:
+        msg.attach_alternative(html_body, "text/html")
+    msg.send(fail_silently=False)
 
 BANNED_EMAIL_DOMAINS = {
     'yopmail.com', 'tempmail.com', 'temp-mail.org', '10minutemail.com',
@@ -110,20 +154,13 @@ def create_and_send_verification_code(
     """
 
     try:
-        msg = EmailMultiAlternatives(
-            subject=subject,
-            body=text_body,
-            from_email=settings.DEFAULT_FROM_EMAIL,
-            to=[clean_email],
-        )
-        msg.attach_alternative(html_body, "text/html")
-        msg.send(fail_silently=False)
+        _send_email(subject=subject, text_body=text_body, to_email=clean_email, html_body=html_body)
         return True, f"6 haneli doğrulama kodu {clean_email} adresine gönderildi.", record
     except Exception as exc:
-        logger.exception("SMTP doğrulama kodu gönderim hatası: %s", exc)
+        logger.exception("E-posta doğrulama kodu gönderim hatası: %s", exc)
         record.is_used = True
         record.save(update_fields=['is_used'])
-        return False, f"E-posta gönderilemedi (SMTP hatası). Lütfen e-posta ayarlarınızı kontrol edin: {exc}", None
+        return False, f"E-posta gönderilemedi. Lütfen e-posta ayarlarınızı kontrol edin: {exc}", None
 
 
 def verify_code(email: str, code: str, purpose: str) -> Tuple[bool, str, Optional[EmailVerificationCode]]:
@@ -177,13 +214,7 @@ def send_feedback_resolved_email(feedback) -> bool:
         f"İyi günler dileriz.\nKurum Sesi Platformu"
     )
     try:
-        msg = EmailMultiAlternatives(
-            subject=subject,
-            body=body,
-            from_email=settings.DEFAULT_FROM_EMAIL,
-            to=[feedback.student_email],
-        )
-        msg.send(fail_silently=False)
+        _send_email(subject=subject, text_body=body, to_email=feedback.student_email)
         return True
     except Exception as exc:
         logger.warning("Çözüldü bilgilendirme e-postası gönderilemedi: %s", exc)
