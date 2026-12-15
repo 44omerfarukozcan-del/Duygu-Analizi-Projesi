@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kurum Hesabı Doğrulama (Mavi Tik) | Kurum Sesi</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
+    <style>
+        body {
+            background: #f1f5f9;
+            min-height: 100vh;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        .corp-card {
+            border: none;
+            border-radius: 18px;
+            box-shadow: 0 15px 35px rgba(15, 23, 42, 0.1);
+        }
+    </style>
+</head>
+<body>
+    {% include "analyzer/_navbar.html" %}
+
+    <div class="container py-5" style="max-width: 500px;">
+        <div class="card corp-card overflow-hidden">
+            <div class="card-header text-white text-center p-4" style="background: linear-gradient(135deg, #1d4ed8 0%, #0ea5e9 100%);">
+                <i class="bi bi-patch-check-fill fs-1 text-white"></i>
+                <h4 class="fw-bold mt-2 mb-1">Mavi Tik Kurumsal Doğrulama</h4>
+                <p class="small text-white-50 mb-0">Resmi kurumsal e-postanıza gelen 6 haneli kodu girerek Doğrulanmış Hesap rozetinizi açın.</p>
+            </div>
+            <div class="card-body p-4 p-md-5 bg-white">
+                {% if error %}
+                <div class="alert alert-danger small"><i class="bi bi-exclamation-octagon-fill me-1"></i>{{ error }}</div>
+                {% endif %}
+                {% if info_msg %}
+                <div class="alert alert-success small"><i class="bi bi-check-circle-fill me-1"></i>{{ info_msg }}</div>
+                {% endif %}
+
+                <form method="POST">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="verify">
+                    <div class="mb-3">
+                        <label class="form-label fw-bold text-secondary small">Resmi Kurumsal E-Posta</label>
+                        <input type="email" name="email" value="{{ email }}" class="form-control" required>
+                    </div>
+                    <div class="mb-4">
+                        <label class="form-label fw-bold text-secondary small">6 Haneli Kurumsal Doğrulama Kodu</label>
+                        <input type="text" name="code" maxlength="6" pattern="[0-9]{6}" inputmode="numeric" class="form-control form-control-lg text-center font-monospace fw-bold" placeholder="000000" style="letter-spacing: 6px;" required>
+                    </div>
+                    <button type="submit" class="btn btn-primary w-100 py-2 fw-bold">
+                        <i class="bi bi-patch-check-fill me-1"></i>Kurumumu Doğrula ve Panele Gir
+                    </button>
+                </form>
+
+                <form method="POST" class="mt-3">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="resend">
+                    <input type="hidden" name="email" value="{{ email }}">
+                    <button type="submit" class="btn btn-outline-secondary btn-sm w-100">
+                        <i class="bi bi-arrow-repeat me-1"></i>Kodu Tekrar Gönder
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

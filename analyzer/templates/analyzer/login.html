@@ -35,6 +35,9 @@
             <div class="alert alert-danger mt-3 py-2 text-center" style="border-radius: 8px;" role="alert">Hatalı giriş yaptınız.</div>
         {% endif %}
         <div class="text-center mt-3 small">
+            <a href="{% url 'institution_register' %}" class="fw-bold text-primary text-decoration-none d-block mb-2">
+                <i class="bi bi-patch-check-fill me-1"></i>Kurumunuzu Doğrulayın (Mavi Tikli Kurum Üyeliği)
+            </a>
             <a href="{% url 'member_login' %}" class="text-decoration-none me-2">Topluluk Üye Girişi</a> •
             <a href="{% url 'student_form' %}" class="text-decoration-none ms-2">Ana Sayfaya Dön</a>
         </div>

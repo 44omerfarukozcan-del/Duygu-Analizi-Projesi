@@ -18,9 +18,18 @@
                     <span class="badge bg-secondary">{{ item.category }}</span>
                     <span class="badge font-monospace bg-light text-dark border">#{{ item.tracking_code }}</span>
                 </div>
-                <small class="text-muted">
-                    <i class="bi bi-clock me-1"></i>{{ item.created_at|date:"d.m.Y H:i" }}
-                </small>
+                <div class="d-flex align-items-center gap-3 flex-wrap mt-1">
+                    <small class="text-muted">
+                        <i class="bi bi-clock me-1"></i>{{ item.created_at|date:"d.m.Y H:i" }}
+                    </small>
+                    {% if item.target_url %}
+                    <small>
+                        <a href="{{ item.target_url }}" target="_blank" rel="noopener noreferrer nofollow" class="text-decoration-none text-primary">
+                            <i class="bi bi-link-45deg me-1"></i>{{ item.target_url|truncatechars:45 }}
+                        </a>
+                    </small>
+                    {% endif %}
+                </div>
             </div>
             <div class="d-flex align-items-center gap-2 flex-wrap">
                 {% if item.sentiment == 'Olumlu' %}
@@ -59,7 +68,7 @@
                         <i class="bi bi-x-circle me-1"></i>%{{ item.effective_accuracy_false }} Yanlış Payı
                     </span>
                     {% if item.ai_consistency_score > 0 %}
-                    <span class="badge bg-indigo-subtle text-dark border" style="background-color: #e0e7ff;">
+                    <span class="badge text-dark border" style="background-color: #e0e7ff;">
                         <i class="bi bi-shield-check me-1 text-primary"></i>Somutluk/Tutarlılık: %{{ item.ai_consistency_score }}
                     </span>
                     {% endif %}
@@ -96,11 +105,25 @@
             {% endif %}
         </div>
 
-        <!-- KURUM YÖNETİCİSİ YANITI + AI YANIT DEĞERLENDİRMESİ -->
+        <!-- KURUM YÖNETİCİSİ RESMİ YANITI (MAVİ TİK + DOĞRULANMIŞ HESAP) -->
         {% if item.admin_note %}
-        <div class="p-3 rounded-3 mb-3 border-start border-4 border-primary bg-primary-subtle bg-opacity-10">
-            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-1">
-                <strong class="text-primary small"><i class="bi bi-building-check me-1"></i>{{ item.institution.name }} - Resmi Kurum Yanıtı</strong>
+        <div class="p-3 rounded-3 mb-3 border border-primary border-opacity-50" style="background: linear-gradient(135deg, #eff6ff 0%, #f8fafc 100%);">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <strong class="text-dark">
+                        {{ item.institution.name }}
+                        {% if item.institution.is_verified %}
+                            <i class="bi bi-patch-check-fill text-primary ms-1" title="Doğrulanmış Kurum Hesabı"></i>
+                        {% endif %}
+                    </strong>
+                    {% if item.institution.is_verified %}
+                        <span class="badge bg-primary rounded-pill px-2 py-1" style="font-size: 0.73rem;">
+                            <i class="bi bi-patch-check-fill me-1"></i>Doğrulanmış Hesap
+                        </span>
+                    {% else %}
+                        <span class="badge bg-secondary rounded-pill" style="font-size: 0.72rem;">Kurum Yanıtı</span>
+                    {% endif %}
+                </div>
                 {% if item.admin_reply_accuracy_true %}
                 <div class="d-flex gap-1">
                     <span class="badge bg-success">%{{ item.admin_reply_accuracy_true }} Doğru / Yeterli</span>
@@ -117,6 +140,37 @@
         </div>
         {% endif %}
 
+        <!-- DOĞRULANMIŞ KURUM YETKİLİSİ İÇİN DOĞRUDAN RESMİ YANIT KUTUSU -->
+        {% if is_owner_manager %}
+        <div class="mb-3">
+            <a class="btn btn-sm btn-outline-primary" data-bs-toggle="collapse" href="#officialReplyBox{{ item.id }}" role="button">
+                <i class="bi bi-patch-check-fill me-1"></i>Mavi Tikli Resmi Kurum Yanıtı Yaz / Güncelle
+            </a>
+            <div class="collapse mt-2" id="officialReplyBox{{ item.id }}">
+                <form action="{% url 'update_status' item.id %}" method="POST" class="p-3 rounded-3 bg-light border border-primary-subtle">
+                    {% csrf_token %}
+                    <input type="hidden" name="next" value="{{ request.get_full_path }}#feedback-{{ item.id }}">
+                    <div class="row g-2 mb-2">
+                        <div class="col-md-4">
+                            <select name="status" class="form-select form-select-sm">
+                                <option value="Beklemede" {% if item.status == 'Beklemede' %}selected{% endif %}>Beklemede</option>
+                                <option value="İnceleniyor" {% if item.status == 'İnceleniyor' %}selected{% endif %}>İnceleniyor</option>
+                                <option value="Çözüldü" {% if item.status == 'Çözüldü' %}selected{% endif %}>Çözüldü</option>
+                            </select>
+                        </div>
+                        <div class="col-md-8 text-end small text-primary align-self-center">
+                            <i class="bi bi-patch-check-fill me-1"></i>Yanıtınız <strong>{{ item.institution.name }} • Doğrulanmış Hesap</strong> olarak görünür
+                        </div>
+                    </div>
+                    <textarea name="admin_note" class="form-control form-control-sm mb-2" rows="3" required placeholder="Resmi kurum yanıtınızı yazın...">{{ item.admin_note|default_if_none:'' }}</textarea>
+                    <button type="submit" class="btn btn-sm btn-primary fw-semibold">
+                        <i class="bi bi-send-check-fill me-1"></i>Resmi Yanıtı Yayınla
+                    </button>
+                </form>
+            </div>
+        </div>
+        {% endif %}
+
         <!-- TOPLULUK YORUMLARI -->
         <div class="mt-3 pt-3 border-top">
             <h6 class="fw-bold text-secondary small mb-3">
@@ -124,11 +178,21 @@
             </h6>
 
             {% for comment in item.comments.all %}
-            <div class="p-3 mb-2 rounded-3 bg-light border">
+            <div class="p-3 mb-2 rounded-3 {% if comment.is_official_reply %}border border-primary bg-primary-subtle bg-opacity-10{% else %}bg-light border{% endif %}">
                 <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-1">
-                    <div>
-                        <strong class="small text-dark">@{{ comment.user.username }}</strong>
-                        <small class="text-muted ms-2">{{ comment.created_at|date:"d.m.Y H:i" }}</small>
+                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                        {% if comment.is_official_reply %}
+                            <strong class="small text-dark">
+                                {{ item.institution.name }}
+                                <i class="bi bi-patch-check-fill text-primary ms-1"></i>
+                            </strong>
+                            <span class="badge bg-primary rounded-pill" style="font-size: 0.7rem;">
+                                <i class="bi bi-patch-check-fill me-1"></i>Doğrulanmış Hesap
+                            </span>
+                        {% else %}
+                            <strong class="small text-dark">@{{ comment.user.username }}</strong>
+                        {% endif %}
+                        <small class="text-muted">{{ comment.created_at|date:"d.m.Y H:i" }}</small>
                     </div>
                     <div class="d-flex gap-1 align-items-center">
                         <span class="badge {% if comment.sentiment == 'Olumlu' %}bg-success{% elif comment.sentiment == 'Olumsuz' %}bg-danger{% else %}bg-warning text-dark{% endif %}" style="font-size: 0.72rem;">
@@ -152,7 +216,7 @@
                 {% csrf_token %}
                 <input type="hidden" name="next" value="{{ request.get_full_path }}">
                 <div class="input-group">
-                    <input type="text" name="comment_text" class="form-control form-control-sm" placeholder="Bu bildirim hakkında yorumunuzu yazın..." required minlength="2">
+                    <input type="text" name="comment_text" class="form-control form-control-sm" placeholder="{% if is_owner_manager %}Doğrulanmış kurum hesabınızla yorum yazın...{% else %}Bu bildirim hakkında yorumunuzu yazın (kişisel bilgi paylaşmayın)...{% endif %}" required minlength="2">
                     <button type="submit" class="btn btn-sm btn-primary px-3">
                         <i class="bi bi-send-fill me-1"></i>Yorum Yap
                     </button>

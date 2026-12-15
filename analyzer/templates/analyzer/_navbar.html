@@ -12,10 +12,15 @@
                     <a class="nav-link" href="{% url 'student_form' %}"><i class="bi bi-house-door me-1"></i>Ana Sayfa & Kurumlar</a>
                 </li>
                 <li class="nav-item">
-                    <a class="nav-link" href="{% url 'student_form' %}#hizli-sikayet"><i class="bi bi-lightning-charge-fill me-1 text-warning"></i>Üyeliksiz Hızlı Şikayet</a>
+                    <a class="nav-link" href="{% url 'student_form' %}#hizli-sikayet"><i class="bi bi-lightning-charge-fill me-1 text-warning"></i>Şikayet Yaz</a>
                 </li>
                 <li class="nav-item">
                     <a class="nav-link" href="{% url 'track_status' %}"><i class="bi bi-search me-1"></i>Takip Sorgula</a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link text-info fw-semibold" href="{% url 'institution_register' %}">
+                        <i class="bi bi-patch-check-fill me-1"></i>Kurum Üyeliği
+                    </a>
                 </li>
             </ul>
             <div class="d-flex align-items-center gap-2 flex-wrap">
@@ -26,7 +31,7 @@
                         </a>
                     {% endif %}
                     <span class="badge bg-light text-dark py-2 px-3 rounded-pill">
-                        <i class="bi bi-patch-check-fill text-success me-1"></i>@{{ request.user.username }}
+                        <i class="bi bi-patch-check-fill text-primary me-1"></i>@{{ request.user.username }}
                     </span>
                     <form action="{% url 'member_logout' %}" method="POST" class="m-0">
                         {% csrf_token %}
@@ -42,7 +47,7 @@
                         <i class="bi bi-person-plus-fill me-1"></i>Üye Ol
                     </a>
                     <a href="{% url 'login' %}" class="btn btn-sm btn-dark border-secondary">
-                        <i class="bi bi-shield-lock-fill me-1"></i>Kurum Paneli
+                        <i class="bi bi-shield-lock-fill me-1"></i>Kurum Girişi
                     </a>
                 {% endif %}
             </div>

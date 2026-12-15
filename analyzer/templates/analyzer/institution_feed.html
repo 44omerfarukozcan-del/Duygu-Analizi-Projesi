@@ -36,32 +36,63 @@
                     <a href="{% url 'student_form' %}" class="text-white-50 text-decoration-none small">
                         <i class="bi bi-arrow-left me-1"></i>Tüm Kurumlara Dön
                     </a>
-                    <h2 class="fw-bold mt-1 mb-1"><i class="bi bi-building-fill me-2 text-warning"></i>{{ selected_institution.name }}</h2>
-                    <p class="mb-0 text-white-50 small">Sadece bu kuruma özel olumlu/olumsuz bildirimler, yapay zeka çözümleri ve kullanıcı yorumları.</p>
+                    <div class="d-flex align-items-center gap-2 flex-wrap mt-2">
+                        <h2 class="fw-bold mb-0">
+                            <i class="bi bi-building-fill me-2 text-warning"></i>{{ selected_institution.name }}
+                            {% if selected_institution.is_verified %}
+                                <i class="bi bi-patch-check-fill text-info ms-1" title="Doğrulanmış Kurum Hesabı"></i>
+                            {% endif %}
+                        </h2>
+                        {% if selected_institution.is_verified %}
+                            <span class="badge bg-primary border border-info rounded-pill px-3 py-2">
+                                <i class="bi bi-patch-check-fill me-1"></i>Doğrulanmış Hesap
+                            </span>
+                        {% else %}
+                            <span class="badge bg-secondary rounded-pill px-3 py-2">Henüz Doğrulanmamış Kurum</span>
+                        {% endif %}
+                    </div>
+                    {% if selected_institution.website_url %}
+                    <div class="mt-2 small">
+                        <a href="{{ selected_institution.website_url }}" target="_blank" rel="noopener noreferrer nofollow" class="text-info text-decoration-none">
+                            <i class="bi bi-globe2 me-1"></i>{{ selected_institution.website_url }}
+                        </a>
+                    </div>
+                    {% endif %}
+                    <p class="mb-0 mt-1 text-white-50 small">
+                        KVKK Koruması: Kişisel veri içeren bildirimler herkese açık akıştan otomatik gizlenir.
+                        {% if feed_stats.hidden > 0 %}
+                            (Bu kurumda <strong>{{ feed_stats.hidden }}</strong> bildirim KVKK/gizlilik kapsamında koruma altındadır.)
+                        {% endif %}
+                    </p>
                 </div>
                 <div style="min-width: 240px;">
                     <label class="form-label small text-white-50 mb-1">Başka Bir Kuruma Geç</label>
-                    <select class="form-select form-select-sm" onchange="if(this.value) window.location.href=this.value;">
+                    <select class="form-select form-select-sm mb-2" onchange="if(this.value) window.location.href=this.value;">
                         {% for k in kurumlar %}
                             <option value="{% url 'institution_feed' k.id %}" {% if k.id == selected_institution.id %}selected{% endif %}>
-                                {{ k.name }} ({{ k.total_feedbacks }})
+                                {{ k.name }}{% if k.is_verified %} ✓{% endif %} ({{ k.total_feedbacks }})
                             </option>
                         {% endfor %}
                     </select>
+                    {% if not selected_institution.is_verified %}
+                    <a href="{% url 'institution_register' %}?kurum={{ selected_institution.id }}" class="btn btn-sm btn-info fw-semibold text-dark w-100">
+                        <i class="bi bi-patch-check-fill me-1"></i>Bu Kurumu Doğrula (Mavi Tik)
+                    </a>
+                    {% endif %}
                 </div>
             </div>
 
             <div class="row g-3">
                 <div class="col-6 col-md-3">
                     <div class="kpi-pill">
-                        <div class="small text-white-50">Toplam Bildirim</div>
+                        <div class="small text-white-50">Açık Bildirim</div>
                         <div class="fs-4 fw-bold">{{ feed_stats.total }}</div>
                     </div>
                 </div>
                 <div class="col-6 col-md-3">
                     <div class="kpi-pill">
                         <div class="small text-white-50">Olumlu</div>
-                        <div class="fs-4 fw-bold text-success-emphasis" style="color: #86efac !important;">{{ feed_stats.pos }}</div>
+                        <div class="fs-4 fw-bold" style="color: #86efac;">{{ feed_stats.pos }}</div>
                     </div>
                 </div>
                 <div class="col-6 col-md-3">
@@ -80,9 +111,7 @@
         </div>
 
         <div class="row g-4">
-            <!-- SOL / ANA AKIŞ -->
             <div class="col-lg-8">
-                <!-- FİLTRE VE ARAMA -->
                 <div class="card border-0 shadow-sm rounded-4 p-3 mb-4">
                     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
                         <div class="btn-group flex-wrap" role="group">
@@ -100,19 +129,17 @@
                     </div>
                 </div>
 
-                <!-- BİLDİRİM LİSTESİ -->
                 {% for item in feed_feedbacks %}
                     {% include "analyzer/_feedback_card.html" %}
                 {% empty %}
                     <div class="card border-0 shadow-sm rounded-4 p-5 text-center text-muted">
                         <i class="bi bi-inbox fs-1 d-block mb-2"></i>
-                        <h5 class="fw-bold">Gösterilecek Bildirim Bulunamadı</h5>
-                        <p class="small mb-0">Bu filtrede henüz kayıt yok. Sağdaki alandan yeni bir gönderi paylaşabilirsiniz.</p>
+                        <h5 class="fw-bold">Herkese Açık Bildirim Bulunamadı</h5>
+                        <p class="small mb-0">Bu filtrede henüz herkese açık kayıt yok. Sağdaki alandan yeni bir gönderi paylaşabilirsiniz.</p>
                     </div>
                 {% endfor %}
             </div>
 
-            <!-- SAĞ SÜTUN: ÜYELER İÇİN GÖNDERİ YAZMA & ÜYELİKSİZ YÖNLENDİRME -->
             <div class="col-lg-4">
                 <div class="card border-0 shadow-sm rounded-4 overflow-hidden sticky-top" style="top: 80px;">
                     <div class="card-header bg-primary text-white p-3">
@@ -137,7 +164,13 @@
                                 </div>
                                 <div class="mb-3">
                                     <label class="form-label small fw-bold text-secondary">Şikayet veya Memnuniyetiniz</label>
-                                    <textarea name="text" class="form-control" rows="5" required minlength="5" placeholder="Detayları paylaşın; yapay zeka duygu, doğruluk oranı ve kuruma çözüm önerisi oluşturacaktır..."></textarea>
+                                    <textarea name="text" class="form-control" rows="5" required minlength="5" placeholder="Detayları paylaşın; kişisel bilgi içeriyorsa KVKK gereği otomatik gizlenir..."></textarea>
+                                </div>
+                                <div class="form-check mb-3">
+                                    <input class="form-check-input" type="checkbox" name="keep_private" id="sideKeepPrivate">
+                                    <label class="form-check-label small text-muted" for="sideKeepPrivate">
+                                        Herkese açık yayınlama (sadece kuruma gizli ilet)
+                                    </label>
                                 </div>
                                 <button type="submit" class="btn btn-primary w-100 fw-semibold">
                                     <i class="bi bi-send-fill me-1"></i>Yayınla ve Analiz Et

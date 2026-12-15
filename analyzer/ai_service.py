@@ -272,6 +272,47 @@ def _normalize_urgency(value: str, sentiment: str) -> str:
     return 'Düşük' if sentiment == 'Olumlu' else 'Orta'
 
 
+def detect_personal_info_regex(text: str) -> tuple[bool, str]:
+    """
+    KVKK / Kişisel Veri (PII) hızlı kural tabanlı tespit motoru.
+    T.C. kimlik, telefon, e-posta, IBAN, kart no, öğrenci/sicil no ve açık ev adresi tarar.
+    """
+    clean = (text or '').strip()
+    if not clean:
+        return False, ''
+
+    findings = []
+
+    if re.search(r'(?<!\d)[1-9]\d{10}(?!\d)', clean):
+        findings.append("T.C. kimlik / 11 haneli numara")
+    if re.search(r'(?:\+90|0)\s*5\d{2}[\s\-]?\d{3}[\s\-]?\d{2}[\s\-]?\d{2}', clean) or re.search(
+        r'(?:\+90|0)\s*[234]\d{2}[\s\-]?\d{3}[\s\-]?\d{2}[\s\-]?\d{2}', clean
+    ):
+        findings.append("telefon numarası")
+    if re.search(r'[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}', clean):
+        findings.append("e-posta adresi")
+    if re.search(r'\bTR\s*\d{2}(?:\s*\d{4}){5}\s*\d{2}\b', clean, flags=re.IGNORECASE):
+        findings.append("IBAN bilgisi")
+    if re.search(r'\b(?:\d{4}[\s\-]?){3}\d{4}\b', clean):
+        findings.append("kart numarası")
+    if re.search(
+        r'(?:öğrenci\s*no|ogrenci\s*no|okul\s*no|tc\s*no|t\.c\.|tc\s*kimlik|sicil\s*no|pasaport\s*no)\s*[:=\-]?\s*[a-zA-Z0-9]{4,}',
+        clean,
+        flags=re.IGNORECASE,
+    ):
+        findings.append("öğrenci / kimlik / sicil numarası")
+    if re.search(
+        r'(?:mah\.|mahallesi).{0,50}(?:sok\.|sokağı|sokagi|cad\.|caddesi).{0,40}(?:no[:\s]*\d+|daire[:\s]*\d+)',
+        clean,
+        flags=re.IGNORECASE,
+    ):
+        findings.append("açık ikamet adresi")
+
+    if findings:
+        return True, "KVKK Koruması: Metinde " + ", ".join(findings) + " tespit edildi."
+    return False, ''
+
+
 def _analyze_with_gemini(text: str, category: str, institution_name: str) -> Optional[Dict[str, Any]]:
     prompt = f"""Sen Türkiye'deki üniversiteler ve kurumlar için çalışan kıdemli bir Yapay Zeka Geri Bildirim Analisti ve Kurumsal Danışmansın.
 Aşağıdaki kullanıcı geri bildirimini derinlemesine analiz et ve YALNIZCA geçerli bir JSON nesnesi döndür.
@@ -290,6 +331,8 @@ Kullanıcı Metni: "{text}"
 - "urgency": "Düşük", "Orta", "Yüksek" veya "Acil"
 - "summary": Yorumun neden olumlu/olumsuz/nötr değerlendirildiğini, altta yatan temel sorunu veya memnuniyet unsurunu anlatan 2-3 cümlelik gelişmiş Türkçe değerlendirme
 - "solution": {institution_name} kurumunun "{category}" birimi için uygulanabilir, net ve numaralandırılmış (1., 2., 3.) somut Türkçe çözüm/iyileştirme önerisi
+- "contains_personal_info": true veya false. Metinde T.C. kimlik no, telefon numarası, e-posta adresi, IBAN, öğrenci/sipariş/sicil numarası, açık ev adresi, gerçek şahıs adı-soyadı ifşası veya özel sağlık/kişisel veri varsa true; yalnızca kurum/bina/hizmet hakkında genel yorum varsa false.
+- "privacy_reason": contains_personal_info true ise 1 kısa cümlelik Türkçe KVKK gizleme gerekçesi, false ise boş string ""
 
 Kurallar:
 - İroni, kinaye, dolaylı eleştiri veya karışık duyguları dikkatlice yakala.
@@ -310,6 +353,14 @@ Kurallar:
     solution = str(data.get('solution', '')).strip()
     consistency_note = str(data.get('consistency_note', '')).strip()[:295]
 
+    regex_pii, regex_reason = detect_personal_info_regex(text)
+    ai_pii = bool(data.get('contains_personal_info', False))
+    ai_privacy_reason = str(data.get('privacy_reason', '')).strip()[:295]
+    contains_pii = regex_pii or ai_pii
+    privacy_reason = regex_reason if regex_pii else (ai_privacy_reason if ai_pii else '')
+    if contains_pii and not privacy_reason:
+        privacy_reason = "KVKK Koruması: Yapay zeka tarafından kişisel veri içerdiği tespit edildi."
+
     if not summary or not solution:
         return None
 
@@ -323,6 +374,8 @@ Kurallar:
         'urgency': urgency,
         'summary': summary,
         'solution': solution,
+        'contains_personal_info': contains_pii,
+        'privacy_reason': privacy_reason,
         'engine': f"Gemini AI ({data.get('_used_model') or getattr(settings, 'GEMINI_MODEL', 'gemini-3.1-flash-lite')})",
     }
 
@@ -498,6 +551,7 @@ def _analyze_with_local_hybrid(text: str, category: str, institution_name: str) 
         )
 
     solution = _build_local_solution(clean, category, sentiment, institution_name)
+    contains_pii, privacy_reason = detect_personal_info_regex(clean)
 
     return {
         'sentiment': sentiment,
@@ -509,6 +563,8 @@ def _analyze_with_local_hybrid(text: str, category: str, institution_name: str) 
         'urgency': urgency,
         'summary': summary,
         'solution': solution,
+        'contains_personal_info': contains_pii,
+        'privacy_reason': privacy_reason,
         'engine': engine,
     }
 

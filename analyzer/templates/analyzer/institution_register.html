@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mavi Tikli Kurum Üyeliği | Kurum Sesi</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
+    <style>
+        body {
+            background: #f1f5f9;
+            min-height: 100vh;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        .corp-card {
+            border: none;
+            border-radius: 18px;
+            box-shadow: 0 15px 35px rgba(15, 23, 42, 0.1);
+        }
+    </style>
+</head>
+<body>
+    {% include "analyzer/_navbar.html" %}
+
+    <div class="container py-5" style="max-width: 620px;">
+        <div class="card corp-card overflow-hidden">
+            <div class="card-header text-white text-center p-4" style="background: linear-gradient(135deg, #0f172a 0%, #0284c7 60%, #2563eb 100%);">
+                <div class="d-inline-flex align-items-center justify-content-center bg-white bg-opacity-10 rounded-circle p-3 mb-2">
+                    <i class="bi bi-patch-check-fill fs-1 text-info"></i>
+                </div>
+                <h4 class="fw-bold mb-1">Resmi Kurum Üyeliği & Mavi Tik Başvurusu</h4>
+                <p class="small text-white-50 mb-0">
+                    Kurumunuzu resmi alan adı e-postanızla doğrulayın; adınızın yanında
+                    <span class="badge bg-primary"><i class="bi bi-patch-check-fill me-1"></i>Doğrulanmış Hesap</span>
+                    rozetiyle şikayetlere resmi yanıt verin.
+                </p>
+            </div>
+            <div class="card-body p-4 p-md-5 bg-white">
+                <div class="alert alert-info small border-0 mb-4">
+                    <i class="bi bi-shield-check me-1 fw-bold"></i>
+                    <strong>Kurumsal Doğrulama Kuralı:</strong> Sahte hesapları önlemek için girdiğiniz e-posta adresi,
+                    kurumunuzun resmi web sitesi alan adıyla eşleşmelidir (ör. web sitesi <code>kurumunuz.com</code> ise
+                    <code>iletisim@kurumunuz.com</code>). Gmail, Hotmail gibi bireysel adresler kabul edilmez.
+                </div>
+
+                {% if error %}
+                <div class="alert alert-danger small"><i class="bi bi-exclamation-octagon-fill me-1"></i>{{ error }}</div>
+                {% endif %}
+
+                <form method="POST">
+                    {% csrf_token %}
+
+                    {% if unclaimed_institutions %}
+                    <div class="mb-3">
+                        <label class="form-label fw-bold text-secondary small">Mevcut Bir Kurum Sayfasını Sahiplen (İsteğe Bağlı)</label>
+                        <select name="claim_institution_id" id="claimSelect" class="form-select">
+                            <option value="">Yeni kurum olarak kayıt ol...</option>
+                            {% for u in unclaimed_institutions %}
+                                <option value="{{ u.id }}" data-name="{{ u.name }}" data-url="{{ u.website_url }}" {% if form_data.claim_institution_id == u.id|stringformat:"s" %}selected{% endif %}>
+                                    {{ u.name }}{% if u.domain %} ({{ u.domain }}){% endif %}
+                                </option>
+                            {% endfor %}
+                        </select>
+                        <div class="form-text">Hakkınızda daha önce yazılmış şikayetler varsa sayfanızı seçerek tümünü doğrudan devralabilirsiniz.</div>
+                    </div>
+                    {% endif %}
+
+                    <div class="mb-3">
+                        <label class="form-label fw-bold text-secondary small">Resmi Kurum / Marka Adı <span class="text-danger">*</span></label>
+                        <input type="text" name="institution_name" id="instNameInput" value="{{ form_data.institution_name }}" class="form-control" placeholder="Örn: Samsun Üniversitesi veya Örnek Teknoloji A.Ş." required>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-bold text-secondary small">Kurum Web Sitesi <span class="text-danger">*</span></label>
+                        <input type="text" name="website_url" id="instUrlInput" value="{{ form_data.website_url }}" class="form-control" placeholder="Örn: https://kurumunuz.com" required>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-bold text-secondary small">Resmi Kurumsal E-Posta (Doğrulama Kodu Gönderilecek) <span class="text-danger">*</span></label>
+                        <input type="email" name="official_email" value="{{ form_data.official_email }}" class="form-control" placeholder="iletisim@kurumunuz.com" required>
+                    </div>
+
+                    <hr class="my-4">
+
+                    <div class="mb-3">
+                        <label class="form-label fw-bold text-secondary small">Yönetici Kullanıcı Adı <span class="text-danger">*</span></label>
+                        <input type="text" name="username" value="{{ form_data.username }}" class="form-control" placeholder="Örn: kurum_yetkilisi" required minlength="3">
+                    </div>
+
+                    <div class="row g-3 mb-4">
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold text-secondary small">Şifre <span class="text-danger">*</span></label>
+                            <input type="password" name="password" class="form-control" placeholder="En az 6 karakter" required minlength="6">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold text-secondary small">Şifre (Tekrar) <span class="text-danger">*</span></label>
+                            <input type="password" name="password2" class="form-control" placeholder="Şifreyi tekrar girin" required minlength="6">
+                        </div>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary w-100 py-2 fw-bold">
+                        <i class="bi bi-patch-check-fill me-1"></i>Kurumsal Doğrulama Kodu Gönder
+                    </button>
+                </form>
+
+                <hr class="my-4">
+                <div class="text-center small">
+                    Zaten doğrulanmış kurum hesabınız var mı?
+                    <a href="{% url 'login' %}" class="fw-bold text-decoration-none">Kurum Yöneticisi Girişi</a><br>
+                    <a href="{% url 'institution_verify' %}" class="text-muted text-decoration-none d-inline-block mt-2">
+                        <i class="bi bi-key me-1"></i>Kurumsal doğrulama kodunuzu zaten aldınız mı?
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        const sel = document.getElementById('claimSelect');
+        if (sel) {
+            sel.addEventListener('change', function() {
+                const opt = this.options[this.selectedIndex];
+                const name = opt.getAttribute('data-name') || '';
+                const url = opt.getAttribute('data-url') || '';
+                if (name) document.getElementById('instNameInput').value = name;
+                if (url) document.getElementById('instUrlInput').value = url;
+            });
+        }
+    </script>
+</body>
+</html>

@@ -2,6 +2,7 @@ import json
 import logging
 import secrets
 import urllib.error
+import urllib.parse
 import urllib.request
 from datetime import timedelta
 from typing import Optional, Tuple
@@ -13,6 +14,56 @@ from django.utils import timezone
 from .models import EmailVerificationCode
 
 logger = logging.getLogger(__name__)
+
+FREE_PERSONAL_EMAIL_DOMAINS = {
+    'gmail.com', 'googlemail.com', 'hotmail.com', 'hotmail.com.tr',
+    'outlook.com', 'outlook.com.tr', 'live.com', 'msn.com',
+    'yahoo.com', 'yahoo.com.tr', 'yandex.com', 'yandex.ru',
+    'icloud.com', 'me.com', 'proton.me', 'protonmail.com',
+    'mynet.com', 'gmx.com', 'aol.com', 'mail.com',
+}
+
+
+def normalize_website_and_domain(raw_url: str) -> Tuple[str, str]:
+    """
+    Kullanıcının girdiği web bağlantısından temiz URL ve alan adı (domain) çıkarır.
+    Örn: 'www.trendyol.com/yardim' -> ('https://www.trendyol.com/yardim', 'trendyol.com')
+    """
+    raw = (raw_url or '').strip()
+    if not raw:
+        return '', ''
+    if not raw.startswith(('http://', 'https://')):
+        raw = 'https://' + raw
+    parsed = urllib.parse.urlparse(raw)
+    host = (parsed.netloc or '').lower().strip()
+    if ':' in host:
+        host = host.split(':', 1)[0]
+    if host.startswith('www.'):
+        host = host[4:]
+    if not host or '.' not in host or ' ' in host:
+        return '', ''
+    clean_url = f"{parsed.scheme}://{parsed.netloc}{parsed.path or ''}".rstrip('/')
+    return clean_url, host
+
+
+def validate_corporate_email(email: str, website_domain: str) -> Tuple[bool, str]:
+    """
+    Kurum üyeliği doğrulaması:
+    - Geçici e-posta ve ücretsiz bireysel e-posta (Gmail, Hotmail vb.) kabul edilmez.
+    - E-posta alan adı, kurumun web sitesinin alan adıyla eşleşmelidir (alt alan adları dahil).
+    """
+    clean_email = (email or '').strip().lower()
+    ok, err = validate_email_domain(clean_email)
+    if not ok:
+        return False, err
+    email_domain = clean_email.split('@')[-1]
+    if email_domain in FREE_PERSONAL_EMAIL_DOMAINS:
+        return False, "Kurum doğrulaması için Gmail, Hotmail gibi bireysel e-posta adresleri kullanılamaz. Kurumun resmi alan adına ait e-posta (örn: iletisim@kurumunuz.com) girin."
+    if website_domain:
+        site_dom = website_domain.lower().strip()
+        if email_domain != site_dom and not email_domain.endswith('.' + site_dom):
+            return False, f"Kurumsal e-posta alan adı (@{email_domain}), girdiğiniz web sitesi alan adıyla ({site_dom}) eşleşmiyor."
+    return True, ""
 
 
 def _send_email(subject: str, text_body: str, to_email: str, html_body: Optional[str] = None) -> None:
@@ -81,10 +132,11 @@ def create_and_send_verification_code(
     email: str,
     purpose: str,
     user=None,
+    institution=None,
     cooldown_seconds: int = 30,
 ) -> Tuple[bool, str, Optional[EmailVerificationCode]]:
     """
-    6 haneli doğrulama kodu üretir, veritabanına kaydeder ve mevcut Gmail SMTP üzerinden gönderir.
+    6 haneli doğrulama kodu üretir, veritabanına kaydeder ve e-posta üzerinden gönderir.
     """
     clean_email = (email or '').strip().lower()
     ok, err = validate_email_domain(clean_email)
@@ -114,10 +166,19 @@ def create_and_send_verification_code(
         code=code,
         purpose=purpose,
         user=user,
+        institution=institution,
         expires_at=timezone.now() + timedelta(minutes=10),
     )
 
-    if purpose == EmailVerificationCode.PURPOSE_REGISTER:
+    if purpose == EmailVerificationCode.PURPOSE_INSTITUTION:
+        inst_name = institution.name if institution else "Kurumunuz"
+        subject = f"Kurum Sesi - Mavi Tik Kurumsal Doğrulama Kodu: {code}"
+        title = f"{inst_name} — Resmi Kurum Hesabı Doğrulaması"
+        intro = (
+            f"{inst_name} adına resmi kurum üyeliğinizi doğrulamak ve mavi tikli 'Doğrulanmış Hesap' rozetiyle "
+            f"kullanıcı yorumlarına yanıt verebilmek için 6 haneli doğrulama kodunuz:"
+        )
+    elif purpose == EmailVerificationCode.PURPOSE_REGISTER:
         subject = f"Kurum Sesi - Üyelik Doğrulama Kodunuz: {code}"
         title = "Üyelik E-Posta Doğrulaması"
         intro = "Kurum Sesi topluluğuna hoş geldiniz! Hesabınızı aktifleştirmek ve kurum akışlarında yorum/gönderi paylaşabilmek için doğrulama kodunuz:"

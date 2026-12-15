@@ -37,7 +37,13 @@
         <button class="btn btn-outline-light btn-sm rounded-circle" id="themeToggle" title="Gece/Gündüz Modu">
             <i class="bi bi-moon-stars-fill"></i>
         </button>
-        <span class="badge bg-primary fs-6"><i class="bi bi-building me-1"></i> {{ kurum_adi }}</span>
+        <span class="badge bg-primary fs-6">
+            <i class="bi bi-building me-1"></i> {{ kurum_adi }}
+            {% if current_institution and current_institution.is_verified %}
+                <i class="bi bi-patch-check-fill text-info ms-1" title="Doğrulanmış Hesap"></i>
+                <span class="ms-1 small fw-normal">(Doğrulanmış Hesap)</span>
+            {% endif %}
+        </span>
         <span class="text-light small"><i class="bi bi-person-circle me-1"></i> {{ request.user.username }}</span>
         <form action="{% url 'logout' %}" method="post" class="m-0">
             {% csrf_token %}
@@ -59,7 +65,11 @@
     <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
         <div>
             <h4 class="mb-0 text-secondary fw-bold">Yapay Zeka Destekli Kurum Özeti</h4>
-            <small class="text-muted">Ortalama AI Doğruluk Güveni: <strong>%{{ avg_accuracy }}</strong> • Ortalama Somutluk/Tutarlılık: <strong>%{{ avg_consistency }}</strong></small>
+            <small class="text-muted">
+                Ortalama AI Doğruluk Güveni: <strong>%{{ avg_accuracy }}</strong> •
+                Ortalama Somutluk/Tutarlılık: <strong>%{{ avg_consistency }}</strong> •
+                KVKK / Gizli Bildirim: <strong>{{ hidden_count }}</strong>
+            </small>
         </div>
         <div class="d-flex gap-2 data-ignore-pdf">
             <button onclick="generatePDF()" class="btn btn-sm btn-danger shadow-sm">
@@ -185,7 +195,16 @@
                                         {% endif %}
                                     </div>
                                 </td>
-                                <td class="fw-bold text-primary font-monospace">{{ item.tracking_code }}</td>
+                                <td class="fw-bold text-primary font-monospace">
+                                    {{ item.tracking_code }}
+                                    {% if not item.is_public %}
+                                        <div class="mt-1">
+                                            <span class="badge bg-warning text-dark" style="font-size: 0.68rem;" title="{{ item.privacy_reason }}">
+                                                <i class="bi bi-shield-lock-fill me-1"></i>{% if item.contains_personal_info %}KVKK Gizli{% else %}Gizli{% endif %}
+                                            </span>
+                                        </div>
+                                    {% endif %}
+                                </td>
                                 <td><span class="badge bg-secondary">{{ item.category }}</span></td>
                                 <td class="text-truncate" style="max-width: 220px;" title="{{ item.text }}">{{ item.text }}</td>
                                 <td>
@@ -199,9 +218,15 @@
                                         <button class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#updateModal{{ item.id }}">
                                             <i class="bi bi-robot"></i> İncele & Yanıtla
                                         </button>
+                                        <form action="{% url 'toggle_feedback_privacy' item.id %}" method="POST" class="m-0">
+                                            {% csrf_token %}
+                                            <button type="submit" class="btn btn-sm {% if item.is_public %}btn-outline-warning{% else %}btn-warning text-dark{% endif %}" title="{% if item.is_public %}Herkese açık akıştan gizle{% else %}Herkese açık yap{% endif %}">
+                                                <i class="bi {% if item.is_public %}bi-eye{% else %}bi-eye-slash-fill{% endif %}"></i>
+                                            </button>
+                                        </form>
                                         <form action="{% url 'reanalyze_feedback' item.id %}" method="POST" class="m-0">
                                             {% csrf_token %}
-                                            <button type="submit" class="btn btn-sm btn-outline-secondary" title="Gelişmiş AI ile yeniden analiz et">
+                                            <button type="submit" class="btn btn-sm btn-outline-secondary" title="Gelişmiş AI ve KVKK ile yeniden analiz et">
                                                 <i class="bi bi-arrow-clockwise"></i>
                                             </button>
                                         </form>
@@ -256,6 +281,11 @@
                             </span>
                         </div>
                         <div style="white-space: pre-line;">{{ item.text }}</div>
+                        {% if not item.is_public %}
+                        <div class="alert alert-warning py-2 px-3 mt-2 mb-0 small">
+                            <i class="bi bi-shield-lock-fill me-1"></i><strong>Gizli Bildirim:</strong> {{ item.privacy_reason|default:"Herkese açık akışta gösterilmiyor." }}
+                        </div>
+                        {% endif %}
                     </div>
 
                     <!-- AI DEĞERLENDİRME & ÇÖZÜM ÖNERİSİ -->

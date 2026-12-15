@@ -12,11 +12,17 @@ def generate_tracking_code():
 
 
 class Institution(models.Model):
-    name = models.CharField(max_length=200, verbose_name="Kurum/Üniversite Adı")
-    is_active = models.BooleanField(default=True, verbose_name="Aktif Müşteri")
+    name = models.CharField(max_length=200, verbose_name="Kurum/Üniversite/Marka Adı")
+    is_active = models.BooleanField(default=True, verbose_name="Aktif")
+    website_url = models.URLField(max_length=300, blank=True, default='', verbose_name="Web Sitesi")
+    domain = models.CharField(max_length=255, blank=True, default='', db_index=True, verbose_name="Alan Adı (Domain)")
+    is_verified = models.BooleanField(default=False, verbose_name="Doğrulanmış Kurum (Mavi Tik)")
+    official_email = models.EmailField(max_length=254, blank=True, default='', verbose_name="Kurumsal E-Posta")
+    verified_at = models.DateTimeField(null=True, blank=True, verbose_name="Doğrulama Tarihi")
+    created_by_community = models.BooleanField(default=False, verbose_name="Kullanıcı Tarafından Eklendi")
 
     def __str__(self):
-        return self.name
+        return f"{self.name} ✓" if self.is_verified else self.name
 
 
 class UserProfile(models.Model):
@@ -66,6 +72,11 @@ class Feedback(models.Model):
     is_verified_submission = models.BooleanField(default=True, verbose_name="Doğrulanmış Gönderim")
     is_public = models.BooleanField(default=True, verbose_name="Kurum Akışında Göster")
 
+    # KVKK / Kişisel Bilgi (PII) Koruması
+    contains_personal_info = models.BooleanField(default=False, verbose_name="Kişisel Bilgi İçeriyor (KVKK)")
+    privacy_reason = models.CharField(max_length=300, blank=True, default='', verbose_name="Gizlilik / KVKK Nedeni")
+    target_url = models.URLField(max_length=400, blank=True, default='', verbose_name="İlgili Web Bağlantısı")
+
     # Gelişmiş Yapay Zeka Analizi ve Kuruma Çözüm Önerisi
     ai_summary = models.TextField(blank=True, default='', verbose_name="Yapay Zeka Değerlendirmesi")
     ai_solution = models.TextField(blank=True, default='', verbose_name="Kuruma Çözüm Önerisi")
@@ -114,6 +125,7 @@ class FeedbackComment(models.Model):
     sentiment = models.CharField(max_length=20, blank=True, default='Nötr', verbose_name="Duygu")
     ai_accuracy_true = models.FloatField(default=0.0, verbose_name="AI Doğruluk (%)")
     ai_accuracy_false = models.FloatField(default=0.0, verbose_name="AI Yanılma Payı (%)")
+    is_official_reply = models.BooleanField(default=False, verbose_name="Doğrulanmış Kurum Yanıtı")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -128,15 +140,18 @@ class FeedbackComment(models.Model):
 class EmailVerificationCode(models.Model):
     PURPOSE_QUICK_FEEDBACK = 'quick_feedback'
     PURPOSE_REGISTER = 'register'
+    PURPOSE_INSTITUTION = 'institution_register'
     PURPOSE_CHOICES = [
         (PURPOSE_QUICK_FEEDBACK, 'Üyeliksiz Hızlı Şikayet'),
         (PURPOSE_REGISTER, 'Üyelik E-Posta Doğrulama'),
+        (PURPOSE_INSTITUTION, 'Kurum Hesabı Doğrulama'),
     ]
 
     email = models.EmailField(db_index=True, verbose_name="E-Posta")
     code = models.CharField(max_length=6, verbose_name="Doğrulama Kodu")
     purpose = models.CharField(max_length=30, choices=PURPOSE_CHOICES, verbose_name="Amaç")
     user = models.ForeignKey(User, on_delete=models.CASCADE, null=True, blank=True, related_name='verification_codes')
+    institution = models.ForeignKey(Institution, on_delete=models.CASCADE, null=True, blank=True, related_name='verification_codes')
     created_at = models.DateTimeField(auto_now_add=True)
     expires_at = models.DateTimeField()
     is_used = models.BooleanField(default=False)

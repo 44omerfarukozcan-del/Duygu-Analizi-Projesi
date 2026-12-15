@@ -40,10 +40,22 @@
                     <hr class="my-4">
                     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
                         <h5 class="text-secondary fw-bold mb-0">Sorgu Sonucu (#{{ feedback.tracking_code }})</h5>
+                        {% if feedback.is_public %}
                         <a href="{% url 'institution_feed' feedback.institution.id %}#feedback-{{ feedback.id }}" class="btn btn-sm btn-outline-primary">
                             <i class="bi bi-chat-dots me-1"></i>Kurum Akışında Gör
                         </a>
+                        {% else %}
+                        <span class="badge bg-warning text-dark py-2 px-3">
+                            <i class="bi bi-shield-lock-fill me-1"></i>Gizli Bildirim (Herkese Açık Değil)
+                        </span>
+                        {% endif %}
                     </div>
+
+                    {% if not feedback.is_public %}
+                    <div class="alert alert-warning small mb-3">
+                        <i class="bi bi-shield-lock-fill me-1"></i>{{ feedback.privacy_reason|default:"Bu bildirim KVKK / gizlilik kapsamında herkese açık akıştan gizlenmiştir." }}
+                    </div>
+                    {% endif %}
 
                     <div class="bg-light p-4 rounded-4 border">
                         <div class="d-flex gap-2 flex-wrap mb-3">
@@ -88,7 +100,15 @@
                         {% if feedback.admin_note %}
                             <div class="p-3 bg-white border-start border-4 border-primary rounded shadow-sm">
                                 <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-1">
-                                    <strong class="text-primary"><i class="bi bi-person-badge-fill me-1"></i>Kurum Yönetimi Yanıtı:</strong>
+                                    <strong class="text-primary">
+                                        {{ feedback.institution.name }}
+                                        {% if feedback.institution.is_verified %}
+                                            <i class="bi bi-patch-check-fill text-primary ms-1"></i>
+                                            <span class="badge bg-primary ms-1" style="font-size: 0.72rem;">Doğrulanmış Hesap</span>
+                                        {% else %}
+                                            - Kurum Yönetimi Yanıtı
+                                        {% endif %}
+                                    </strong>
                                     {% if feedback.admin_reply_accuracy_true %}
                                     <div>
                                         <span class="badge bg-success">%{{ feedback.admin_reply_accuracy_true }} Doğru / Yeterli</span>

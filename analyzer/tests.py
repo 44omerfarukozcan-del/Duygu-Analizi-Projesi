@@ -270,4 +270,144 @@ class KurumSesiPlatformTests(TestCase):
         self.assertIn('yanlis_payi_yuzdesi', data)
         self.assertIn('tutarlilik_skoru', data)
         self.assertIn('cozum_onerisi', data)
+        self.assertIn('kisisel_bilgi_iceriyor', data)
         self.assertAlmostEqual(data['dogruluk_yuzdesi'] + data['yanlis_payi_yuzdesi'], 100.0, places=1)
+
+    def test_kvkk_pii_auto_hides_feedback_and_blocks_pii_comments(self):
+        # Telefon ve T.C. içeren şikayet otomatik olarak is_public=False olmalı
+        self.client.post(reverse('send_feedback_code'), {'email': 'kvkktest@samsun.edu.tr'})
+        code_obj = EmailVerificationCode.objects.get(
+            email='kvkktest@samsun.edu.tr',
+            purpose=EmailVerificationCode.PURPOSE_QUICK_FEEDBACK,
+        )
+        self.client.post(reverse('student_form'), {
+            'institution': self.inst_a.id,
+            'category': 'Akademik / İdari',
+            'email': 'kvkktest@samsun.edu.tr',
+            'verification_code': code_obj.code,
+            'text': 'Benim telefonum 0532 123 45 67 ve TC 12345678901, kaydım silinmiş lütfen arayın.',
+        })
+        fb = Feedback.objects.get(student_email='kvkktest@samsun.edu.tr')
+        self.assertTrue(fb.contains_personal_info)
+        self.assertFalse(fb.is_public)
+
+        # Herkese açık kurum akışında GÖRÜNMEMELİ
+        feed_resp = self.client.get(reverse('institution_feed', args=[self.inst_a.id]))
+        self.assertNotContains(feed_resp, '0532 123 45 67')
+        self.assertNotContains(feed_resp, fb.tracking_code)
+
+        # Takip koduyla /takip/ sayfasında ve kurum yöneticisinin /dashboard/ panelinde GÖRÜNMELİ
+        track_resp = self.client.get(reverse('track_status'), {'kod': fb.tracking_code})
+        self.assertContains(track_resp, fb.tracking_code)
+        self.assertContains(track_resp, 'Gizli Bildirim')
+
+        self.client.login(username='samuadmin', password='Password123!')
+        dash_resp = self.client.get(reverse('dashboard'))
+        self.assertContains(dash_resp, fb.tracking_code)
+        self.assertContains(dash_resp, 'KVKK Gizli')
+
+        # Yorumlarda da telefon numarası engellenmeli
+        pub_fb = Feedback.objects.create(
+            institution=self.inst_a,
+            category='İnternet',
+            text='Kampüs wifi yavaş.',
+            sentiment='Olumsuz',
+            score=85.0,
+            is_public=True,
+        )
+        self.client.post(reverse('add_comment', args=[pub_fb.id]), {
+            'comment_text': 'Beni 0555 444 33 22 numarasından arayın.',
+        })
+        self.assertEqual(FeedbackComment.objects.count(), 0)
+
+    def test_open_website_complaint_and_verified_institution_blue_tick_claim(self):
+        # 1. Kayıtlı olmayan herhangi bir web sitesi / marka için üyeliksiz OTP ile şikayet yazılabilmeli
+        self.client.post(reverse('send_feedback_code'), {'email': 'musteri@samsun.edu.tr'})
+        code_obj = EmailVerificationCode.objects.get(
+            email='musteri@samsun.edu.tr',
+            purpose=EmailVerificationCode.PURPOSE_QUICK_FEEDBACK,
+        )
+        resp = self.client.post(reverse('student_form'), {
+            'institution': '__custom__',
+            'custom_institution_name': 'Örnek Kargo',
+            'custom_website_url': 'https://www.ornekkargo.com/takip',
+            'category': 'Kargo / Teslimat',
+            'email': 'musteri@samsun.edu.tr',
+            'verification_code': code_obj.code,
+            'text': 'Kargom 5 gündür şubede bekliyor, teslimat çok yavaş.',
+        })
+        self.assertEqual(resp.status_code, 200)
+        new_inst = Institution.objects.get(domain='ornekkargo.com')
+        self.assertEqual(new_inst.name, 'Örnek Kargo')
+        self.assertFalse(new_inst.is_verified)
+        self.assertTrue(new_inst.created_by_community)
+        fb = Feedback.objects.get(institution=new_inst)
+        self.assertEqual(fb.target_url, 'https://www.ornekkargo.com/takip')
+
+        # 2. Kurum üyeliğinde Gmail veya başka alan adı RED edilmeli
+        bad_gmail = self.client.post(reverse('institution_register'), {
+            'institution_name': 'Örnek Kargo',
+            'website_url': 'https://ornekkargo.com',
+            'official_email': 'sahte@gmail.com',
+            'username': 'kargo_admin',
+            'password': 'CorpPassword123',
+            'password2': 'CorpPassword123',
+        })
+        self.assertEqual(bad_gmail.status_code, 200)
+        self.assertFalse(User.objects.filter(username='kargo_admin').exists())
+
+        bad_domain = self.client.post(reverse('institution_register'), {
+            'institution_name': 'Örnek Kargo',
+            'website_url': 'https://ornekkargo.com',
+            'official_email': 'info@baskasite.com',
+            'username': 'kargo_admin',
+            'password': 'CorpPassword123',
+            'password2': 'CorpPassword123',
+        })
+        self.assertEqual(bad_domain.status_code, 200)
+        self.assertFalse(User.objects.filter(username='kargo_admin').exists())
+
+        # 3. Resmi alan adı e-postasıyla kayıt + 6 haneli doğrulama -> Mavi Tik + mevcut şikayetleri devralma
+        mail.outbox.clear()
+        ok_reg = self.client.post(reverse('institution_register'), {
+            'institution_name': 'Örnek Kargo A.Ş.',
+            'website_url': 'https://ornekkargo.com',
+            'official_email': 'destek@ornekkargo.com',
+            'username': 'kargo_yetkili',
+            'password': 'CorpPassword123',
+            'password2': 'CorpPassword123',
+        })
+        self.assertRedirects(ok_reg, reverse('institution_verify'))
+        self.assertEqual(len(mail.outbox), 1)
+
+        inst_code = EmailVerificationCode.objects.get(
+            email='destek@ornekkargo.com',
+            purpose=EmailVerificationCode.PURPOSE_INSTITUTION,
+        )
+        ver_resp = self.client.post(reverse('institution_verify'), {
+            'action': 'verify',
+            'email': 'destek@ornekkargo.com',
+            'code': inst_code.code,
+        })
+        self.assertRedirects(ver_resp, reverse('dashboard'))
+
+        new_inst.refresh_from_db()
+        self.assertTrue(new_inst.is_verified)
+        self.assertEqual(new_inst.official_email, 'destek@ornekkargo.com')
+
+        # 4. Doğrulanmış kurum yetkilisi önceden yazılan şikayete Mavi Tikli resmi yanıt verebilmeli
+        self.client.post(reverse('update_status', args=[fb.id]), {
+            'status': 'Çözüldü',
+            'admin_note': 'Kargonuz bugün dağıtıma çıkarıldı ve teslim edildi. Yaşanan gecikme için özür dileriz.',
+        })
+        self.client.post(reverse('add_comment', args=[fb.id]), {
+            'comment_text': 'Konuyla ilgili destek ekibimiz süreci yakından takip etmektedir.',
+        })
+
+        official_comment = FeedbackComment.objects.get(feedback=fb)
+        self.assertTrue(official_comment.is_official_reply)
+
+        feed_html = self.client.get(reverse('institution_feed', args=[new_inst.id]))
+        self.assertContains(feed_html, 'Doğrulanmış Hesap')
+        self.assertContains(feed_html, 'Kargonuz bugün dağıtıma çıkarıldı')
+

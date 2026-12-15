@@ -21,7 +21,6 @@
             border: 2px solid transparent;
             border-radius: 16px;
             transition: all 0.2s ease;
-            cursor: pointer;
         }
         .inst-card:hover {
             transform: translateY(-4px);
@@ -48,60 +47,146 @@
             <div class="row align-items-center g-4">
                 <div class="col-lg-8">
                     <span class="badge bg-warning text-dark mb-2 px-3 py-2 rounded-pill fw-semibold">
-                        <i class="bi bi-stars me-1"></i>Gelişmiş Yapay Zeka & Kuruma Özel Çözüm Önerisi
+                        <i class="bi bi-stars me-1"></i>Gemini AI Analiz • KVKK Otomatik Gizleme • Mavi Tikli Kurum Yanıtı
                     </span>
-                    <h1 class="fw-bold mb-2">Kurumunu Seç, Yorumları Gör veya Sesini Duyur</h1>
+                    <h1 class="fw-bold mb-2">İstediğin Kurum veya Web Sitesi Hakkında Yaz, Gerçekleri Gör</h1>
                     <p class="mb-3 text-white-50 fs-6">
-                        Aşağıdan bir kurum seçerek <strong>Şikayetvar tarzı</strong> o kuruma özel olumlu/olumsuz bildirimleri inceleyip
-                        (e-posta doğrulamalı üyelikle) yorum yapabilir; ya da <strong>üyelik gerekmeden</strong> yalnızca e-postana gelen
-                        6 haneli doğrulama koduyla anında şikayet/öneri gönderebilirsin.
+                        Kayıtlı olsun ya da olmasın <strong>dilediğin marka, kurum veya web sitesi bağlantısı</strong> hakkında şikayet/memnuniyet paylaş;
+                        kişisel veri içeren şikayetler <strong>KVKK gereği otomatik gizlensin</strong>.
+                        Kurumlar da resmi alan adlarıyla üye olup <strong>Mavi Tik (Doğrulanmış Hesap)</strong> ile yanıt verebilsin.
                     </p>
                     <div class="d-flex gap-2 flex-wrap">
                         <a href="#kurum-sec" class="btn btn-light fw-semibold text-primary">
                             <i class="bi bi-building-fill me-1"></i>Kurum Yorumlarını İncele
                         </a>
                         <a href="#hizli-sikayet" class="btn btn-warning fw-semibold text-dark">
-                            <i class="bi bi-envelope-check-fill me-1"></i>Üyeliksiz Kodla Şikayet Yaz
+                            <i class="bi bi-lightning-charge-fill me-1"></i>Üyeliksiz Kodla Şikayet Yaz
+                        </a>
+                        <a href="{% url 'institution_register' %}" class="btn btn-outline-info fw-semibold">
+                            <i class="bi bi-patch-check-fill me-1"></i>Kurum Üyeliği (Mavi Tik)
                         </a>
                     </div>
                 </div>
                 <div class="col-lg-4">
                     <div class="bg-white bg-opacity-10 rounded-4 p-3 border border-white border-opacity-25">
                         <label class="form-label small fw-bold text-warning mb-2">
-                            <i class="bi bi-search me-1"></i>Hızlı Kurum Akışına Git
+                            <i class="bi bi-search me-1"></i>Kurum / Marka / Web Sitesi Ara
                         </label>
+                        <form method="GET" action="{% url 'student_form' %}#kurum-sec" class="d-flex gap-2 mb-2">
+                            <input type="text" name="kurum_ara" value="{{ kurum_ara }}" class="form-control form-control-sm" placeholder="Örn: Samsun, trendyol.com...">
+                            <button type="submit" class="btn btn-sm btn-warning fw-bold">Ara</button>
+                        </form>
                         <form method="GET" action="{% url 'student_form' %}#kurum-akisi" class="d-flex gap-2">
-                            <select name="kurum" class="form-select" onchange="this.form.submit()">
-                                <option value="">Bir kurum seçin...</option>
-                                {% for k in kurumlar %}
+                            <select name="kurum" class="form-select form-select-sm" onchange="this.form.submit()">
+                                <option value="">Hızlı kurum seçin...</option>
+                                {% for k in all_institutions %}
                                     <option value="{{ k.id }}" {% if selected_institution and selected_institution.id == k.id %}selected{% endif %}>
-                                        {{ k.name }} ({{ k.total_feedbacks }})
+                                        {{ k.name }}{% if k.is_verified %} ✓{% endif %} ({{ k.total_feedbacks }})
                                     </option>
                                 {% endfor %}
                             </select>
-                            <button type="submit" class="btn btn-warning fw-bold">Gör</button>
                         </form>
                     </div>
                 </div>
             </div>
         </div>
 
-        <!-- BÖLÜM 1: KURUM KARTLARI (ŞİKAYETVAR TARZI SEÇİM) -->
+        <!-- DOĞRULANMIŞ ÜYELER İÇİN SERBEST ŞİKAYETVAR GÖNDERİ KUTUSU -->
+        {% if is_member_verified %}
+        <section class="mb-4">
+            <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
+                <div class="card-header bg-primary text-white py-3 px-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <span class="fw-bold"><i class="bi bi-megaphone-fill me-2 text-warning"></i>Üye Olarak Herhangi Bir Kurum veya Web Sitesi Hakkında Paylaş</span>
+                    <span class="badge bg-light text-primary"><i class="bi bi-patch-check-fill me-1"></i>@{{ request.user.username }}</span>
+                </div>
+                <div class="card-body p-4 bg-white">
+                    <form method="POST" action="{% url 'create_open_member_feedback' %}">
+                        {% csrf_token %}
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-4">
+                                <label class="form-label small fw-bold text-secondary">Kayıtlı Kurum Seç (veya Yeni Yaz)</label>
+                                <select name="institution" id="memberInstSelect" class="form-select form-select-sm">
+                                    <option value="__custom__" selected>+ Listede Yok — Yeni Kurum / Web Sitesi Yaz</option>
+                                    {% for k in all_institutions %}
+                                        <option value="{{ k.id }}">{{ k.name }}{% if k.is_verified %} ✓{% endif %}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small fw-bold text-secondary">Yeni Kurum / Marka Adı</label>
+                                <input type="text" name="custom_institution_name" class="form-control form-control-sm" placeholder="Örn: X Kargo, ABC Üniversitesi...">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small fw-bold text-secondary">Web Sitesi Bağlantısı (İsteğe Bağlı)</label>
+                                <input type="text" name="custom_website_url" class="form-control form-control-sm" placeholder="Örn: https://ornekfirma.com">
+                            </div>
+                        </div>
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-4">
+                                <label class="form-label small fw-bold text-secondary">Kategori</label>
+                                <select name="category" class="form-select form-select-sm" required>
+                                    <option value="" disabled selected>Kategori seçin...</option>
+                                    {% for cat in categories %}
+                                        <option value="{{ cat }}">{{ cat }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="col-md-8">
+                                <label class="form-label small fw-bold text-secondary">Şikayet veya Memnuniyetiniz</label>
+                                <textarea name="text" class="form-control form-control-sm" rows="2" required minlength="5" placeholder="Deneyiminizi yazın... (Kişisel bilgi içeren bildirimler KVKK gereği otomatik gizlenir)"></textarea>
+                            </div>
+                        </div>
+                        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" name="keep_private" id="memberKeepPrivate">
+                                <label class="form-check-label small text-muted" for="memberKeepPrivate">
+                                    <i class="bi bi-eye-slash me-1"></i>Herkese açık yayınlama, sadece kurum yönetimine gizli ilet
+                                </label>
+                            </div>
+                            <button type="submit" class="btn btn-sm btn-primary fw-semibold px-4">
+                                <i class="bi bi-send-fill me-1"></i>Paylaş ve AI ile Analiz Et
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </section>
+        {% endif %}
+
+        <!-- BÖLÜM 1: KURUM KARTLARI -->
         <section id="kurum-sec" class="mb-5">
             <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
                 <div>
-                    <h4 class="fw-bold text-dark mb-0"><i class="bi bi-buildings-fill text-primary me-2"></i>Kurumlar & Topluluk Akışı</h4>
-                    <small class="text-muted">Bir kurumu seçtiğinizde yalnızca o kuruma ait olumlu/olumsuz yorumlar aşağıda açılır.</small>
+                    <h4 class="fw-bold text-dark mb-0"><i class="bi bi-buildings-fill text-primary me-2"></i>Kurumlar, Markalar & Web Siteleri</h4>
+                    <small class="text-muted">Bir kurumu seçtiğinizde yalnızca o kuruma ait KVKK'dan geçmiş herkese açık yorumlar açılır.</small>
                 </div>
+                {% if kurum_ara %}
+                <a href="{% url 'student_form' %}#kurum-sec" class="btn btn-sm btn-outline-secondary">Aramayı Temizle ({{ kurum_ara }})</a>
+                {% endif %}
             </div>
             <div class="row g-3">
                 {% for k in kurumlar %}
                 <div class="col-md-4">
                     <div class="card inst-card shadow-sm h-100 p-3 {% if selected_institution and selected_institution.id == k.id %}active-inst{% endif %}">
-                        <div class="d-flex justify-content-between align-items-start mb-2">
-                            <h6 class="fw-bold text-dark mb-0">{{ k.name }}</h6>
+                        <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+                            <div>
+                                <h6 class="fw-bold text-dark mb-0 d-inline">
+                                    {{ k.name }}
+                                    {% if k.is_verified %}
+                                        <i class="bi bi-patch-check-fill text-primary ms-1" title="Doğrulanmış Hesap"></i>
+                                    {% endif %}
+                                </h6>
+                                {% if k.is_verified %}
+                                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle ms-1" style="font-size: 0.68rem;">Doğrulanmış Hesap</span>
+                                {% endif %}
+                            </div>
                             <span class="badge bg-primary rounded-pill">{{ k.total_feedbacks }} Kayıt</span>
                         </div>
+                        {% if k.domain %}
+                        <small class="text-muted mb-2 d-block"><i class="bi bi-globe2 me-1"></i>{{ k.domain }}</small>
+                        {% else %}
+                        <small class="text-muted mb-2 d-block">&nbsp;</small>
+                        {% endif %}
                         <div class="d-flex gap-2 small mb-3 flex-wrap">
                             <span class="badge bg-success-subtle text-success"><i class="bi bi-hand-thumbs-up-fill me-1"></i>{{ k.pos_feedbacks }} Olumlu</span>
                             <span class="badge bg-danger-subtle text-danger"><i class="bi bi-hand-thumbs-down-fill me-1"></i>{{ k.neg_feedbacks }} Olumsuz</span>
@@ -112,14 +197,16 @@
                                 <i class="bi bi-eye-fill me-1"></i>Burada Gör
                             </a>
                             <a href="{% url 'institution_feed' k.id %}" class="btn btn-sm btn-dark">
-                                <i class="bi bi-box-arrow-up-right me-1"></i>Kurum Sayfası
+                                <i class="bi bi-box-arrow-up-right me-1"></i>Sayfası
                             </a>
                         </div>
                     </div>
                 </div>
                 {% empty %}
                 <div class="col-12">
-                    <div class="alert alert-info">Henüz aktif kurum eklenmemiş.</div>
+                    <div class="alert alert-info">
+                        Aradığınız kurum henüz listede yok — aşağıdaki formdan kurum adını veya web sitesi bağlantısını yazarak ilk şikayeti siz başlatabilirsiniz!
+                    </div>
                 </div>
                 {% endfor %}
             </div>
@@ -132,10 +219,25 @@
                 <div class="card-header bg-dark text-white p-4">
                     <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
                         <div>
-                            <span class="badge bg-warning text-dark mb-1">Seçili Kurum Akışı</span>
-                            <h3 class="mb-1 fw-bold">{{ selected_institution.name }}</h3>
+                            <div class="d-flex align-items-center gap-2 flex-wrap mb-1">
+                                <span class="badge bg-warning text-dark">Seçili Kurum Akışı</span>
+                                {% if selected_institution.is_verified %}
+                                    <span class="badge bg-primary"><i class="bi bi-patch-check-fill me-1"></i>Doğrulanmış Hesap</span>
+                                {% else %}
+                                    <a href="{% url 'institution_register' %}?kurum={{ selected_institution.id }}" class="badge bg-info text-dark text-decoration-none">
+                                        <i class="bi bi-patch-check me-1"></i>Bu Kurumun Yetkilisi Misiniz? Doğrulayın
+                                    </a>
+                                {% endif %}
+                            </div>
+                            <h3 class="mb-1 fw-bold">
+                                {{ selected_institution.name }}
+                                {% if selected_institution.is_verified %}<i class="bi bi-patch-check-fill text-info ms-1"></i>{% endif %}
+                            </h3>
                             <p class="mb-0 text-white-50 small">
-                                Toplam {{ feed_stats.total }} bildirim • {{ feed_stats.pos }} Olumlu • {{ feed_stats.neg }} Olumsuz • Çözüm Oranı: %{{ feed_stats.solved_rate }}
+                                {{ feed_stats.total }} herkese açık bildirim • {{ feed_stats.pos }} Olumlu • {{ feed_stats.neg }} Olumsuz • Çözüm Oranı: %{{ feed_stats.solved_rate }}
+                                {% if feed_stats.hidden > 0 %}
+                                    • <span class="text-warning"><i class="bi bi-shield-lock-fill me-1"></i>{{ feed_stats.hidden }} bildirim KVKK/gizlilik nedeniyle gizli</span>
+                                {% endif %}
                             </p>
                         </div>
                         <div class="d-flex gap-2 flex-wrap">
@@ -147,9 +249,8 @@
                     </div>
                 </div>
                 <div class="card-body p-4 bg-light">
-                    <!-- FİLTRE VE ÜYE GÖNDERİ ALANI -->
                     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
-                        <div class="btn-group" role="group">
+                        <div class="btn-group flex-wrap" role="group">
                             <a href="?kurum={{ selected_institution.id }}#kurum-akisi" class="btn btn-sm {% if not sentiment_filter %}btn-primary{% else %}btn-outline-primary{% endif %}">Tümü ({{ feed_stats.total }})</a>
                             <a href="?kurum={{ selected_institution.id }}&duygu=Olumsuz#kurum-akisi" class="btn btn-sm {% if sentiment_filter == 'Olumsuz' %}btn-danger{% else %}btn-outline-danger{% endif %}">Olumsuz ({{ feed_stats.neg }})</a>
                             <a href="?kurum={{ selected_institution.id }}&duygu=Olumlu#kurum-akisi" class="btn btn-sm {% if sentiment_filter == 'Olumlu' %}btn-success{% else %}btn-outline-success{% endif %}">Olumlu ({{ feed_stats.pos }})</a>
@@ -164,7 +265,6 @@
                         </form>
                     </div>
 
-                    <!-- TOPLULUK AKIŞINDA ÜYELER İÇİN GÖNDERİ YAZMA KUTUSU -->
                     {% if is_member_verified %}
                     <div class="card border-primary border-opacity-25 shadow-sm rounded-4 mb-4">
                         <div class="card-body p-3">
@@ -183,10 +283,14 @@
                                         </select>
                                     </div>
                                     <div class="col-md-8">
-                                        <textarea name="text" class="form-control form-control-sm" rows="2" required minlength="5" placeholder="Deneyiminizi veya şikayetinizi detaylı yazın (AI otomatik analiz ve çözüm önerisi üretecektir)..."></textarea>
+                                        <textarea name="text" class="form-control form-control-sm" rows="2" required minlength="5" placeholder="Deneyiminizi veya şikayetinizi detaylı yazın (kişisel veri içeriyorsa KVKK gereği otomatik gizlenir)..."></textarea>
                                     </div>
                                 </div>
-                                <div class="text-end mt-2">
+                                <div class="d-flex justify-content-between align-items-center mt-2 flex-wrap gap-2">
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="keep_private" id="feedKeepPrivate">
+                                        <label class="form-check-label small text-muted" for="feedKeepPrivate">Sadece kuruma gizli ilet</label>
+                                    </div>
                                     <button type="submit" class="btn btn-sm btn-primary fw-semibold px-4">
                                         <i class="bi bi-send-fill me-1"></i>Üye Olarak Paylaş & Analiz Et
                                     </button>
@@ -213,7 +317,7 @@
                     {% empty %}
                         <div class="text-center py-5 text-muted bg-white rounded-4 border">
                             <i class="bi bi-chat-square-dots fs-1 d-block mb-2"></i>
-                            <p class="mb-0">Bu kurumda seçilen kritere uygun henüz bir bildirim yok.</p>
+                            <p class="mb-0">Bu kurumda herkese açık gösterilecek bildirim henüz bulunmuyor.</p>
                         </div>
                     {% endfor %}
                 </div>
@@ -221,16 +325,16 @@
         </section>
         {% endif %}
 
-        <!-- BÖLÜM 2: ÜYELİKSİZ HIZLI ŞİKAYET (YALNIZCA E-POSTA DOĞRULAMA KODU İLE) -->
+        <!-- BÖLÜM 2: ÜYELİKSİZ HIZLI ŞİKAYET (HERHANGİ BİR KURUM / WEB SİTESİ + E-POSTA DOĞRULAMA KODU) -->
         <section id="hizli-sikayet" class="mb-5">
             <div class="row justify-content-center">
-                <div class="col-lg-8">
+                <div class="col-lg-9">
                     <div class="card quick-card overflow-hidden">
                         <div class="card-header text-white p-4" style="background: linear-gradient(90deg, #0d6efd 0%, #2563eb 100%);">
                             <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
                                 <div>
                                     <h4 class="mb-1 fw-bold"><i class="bi bi-envelope-paper-fill me-2"></i>Üyeliksiz Hızlı Şikayet & Öneri Gönder</h4>
-                                    <p class="mb-0 text-white-50 small">Hesap açmadan, yalnızca e-postanıza gelen 6 haneli doğrulama koduyla bildirim iletin.</p>
+                                    <p class="mb-0 text-white-50 small">Hesap açmadan, yalnızca e-postanıza gelen 6 haneli kodla <strong>kayıtlı herhangi bir kurum veya dilediğiniz web sitesi</strong> hakkında yazın.</p>
                                 </div>
                                 <span class="badge bg-warning text-dark py-2 px-3">Üyelik Gerekmez</span>
                             </div>
@@ -241,13 +345,20 @@
                             <div class="text-center mb-4">
                                 <i class="bi bi-check-circle-fill text-success" style="font-size: 3.5rem;"></i>
                                 <h4 class="mt-2 fw-bold">Bildiriminiz Doğrulandı ve Yapay Zeka ile Analiz Edildi!</h4>
-                                <p class="text-muted small">Süreci aşağıdaki takip numarası ile izleyebilirsiniz:</p>
+                                <p class="text-muted small">İlgili Kurum: <strong>{{ yeni_kayit.institution.name }}</strong> • Süreci aşağıdaki takip numarasıyla izleyebilirsiniz:</p>
                                 <div class="bg-light border border-2 border-primary rounded-3 p-3 my-3 mx-auto" style="max-width: 260px;">
                                     <h2 class="mb-0 text-primary fw-bold font-monospace">{{ takip_kodu }}</h2>
                                 </div>
                             </div>
 
-                            <!-- AI SONUÇ ÖZET KARTI -->
+                            {% if not yeni_kayit.is_public %}
+                            <div class="alert alert-warning border-warning mb-4">
+                                <i class="bi bi-shield-lock-fill me-2"></i>
+                                <strong>KVKK / Gizlilik Koruması Aktif:</strong> {{ yeni_kayit.privacy_reason }}
+                                <div class="small mt-1">Bu bildirim <strong>herkese açık akışta yayınlanmadı</strong>; yalnızca ilgili kurum yöneticisi ve takip kodunuzla siz görebilirsiniz.</div>
+                            </div>
+                            {% endif %}
+
                             <div class="p-4 rounded-4 border bg-light mb-4">
                                 <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
                                     <h6 class="fw-bold text-primary mb-0"><i class="bi bi-cpu-fill me-1"></i>Yapay Zeka Değerlendirmesi</h6>
@@ -270,9 +381,11 @@
                             </div>
 
                             <div class="d-flex gap-2 flex-wrap">
+                                {% if yeni_kayit.is_public %}
                                 <a href="{% url 'institution_feed' yeni_kayit.institution.id %}#feedback-{{ yeni_kayit.id }}" class="btn btn-primary flex-fill">
                                     <i class="bi bi-chat-square-text-fill me-1"></i>Kurum Akışında Gör
                                 </a>
+                                {% endif %}
                                 <a href="{% url 'track_status' %}?kod={{ takip_kodu }}" class="btn btn-outline-primary flex-fill">
                                     <i class="bi bi-search me-1"></i>Durum Sorgula
                                 </a>
@@ -309,31 +422,60 @@
                                     </div>
                                 </div>
 
-                                <!-- ADIM 2: KURUM, KATEGORİ VE MESAJ -->
-                                <div class="row g-3 mb-3">
-                                    <div class="col-md-6">
-                                        <label class="form-label fw-bold text-secondary"><i class="bi bi-building-fill me-1"></i>Kurum / Üniversite</label>
-                                        <select name="institution" class="form-select" required>
-                                            <option value="" disabled {% if not form_data.institution %}selected{% endif %}>Kurum seçin...</option>
-                                            {% for kurum in kurumlar %}
-                                                <option value="{{ kurum.id }}" {% if form_data.institution == kurum.id|stringformat:"s" %}selected{% endif %}>{{ kurum.name }}</option>
+                                <!-- ADIM 2: KAYITLI KURUM VEYA SERBEST WEB SİTESİ / MARKA -->
+                                <div class="p-3 rounded-3 border bg-light mb-4">
+                                    <label class="form-label fw-bold text-dark">
+                                        <span class="badge bg-primary me-1">Adım 2</span>Hangi Kurum veya Web Sitesi Hakkında?
+                                    </label>
+                                    <div class="mb-3">
+                                        <select name="institution" id="quickInstSelect" class="form-select">
+                                            <option value="__custom__" {% if not form_data.institution or form_data.institution == '__custom__' %}selected{% endif %}>+ Listede Yok — İstediğim Kurum Adını veya Web Sitesini Yazacağım</option>
+                                            {% for kurum in all_institutions %}
+                                                <option value="{{ kurum.id }}" {% if form_data.institution == kurum.id|stringformat:"s" %}selected{% endif %}>
+                                                    {{ kurum.name }}{% if kurum.is_verified %} ✓ (Doğrulanmış){% endif %}{% if kurum.domain %} - {{ kurum.domain }}{% endif %}
+                                                </option>
                                             {% endfor %}
                                         </select>
                                     </div>
-                                    <div class="col-md-6">
-                                        <label class="form-label fw-bold text-secondary"><i class="bi bi-tags-fill me-1"></i>Konu Kategorisi</label>
-                                        <select name="category" class="form-select" required>
-                                            <option value="" disabled {% if not form_data.category %}selected{% endif %}>Kategori seçin...</option>
-                                            {% for cat in categories %}
-                                                <option value="{{ cat }}" {% if form_data.category == cat %}selected{% endif %}>{{ cat }}</option>
-                                            {% endfor %}
-                                        </select>
+
+                                    <div class="row g-3" id="customInstFields">
+                                        <div class="col-md-6">
+                                            <label class="form-label small fw-bold text-secondary"><i class="bi bi-shop me-1"></i>Kurum / Marka Adı</label>
+                                            <input type="text" name="custom_institution_name" value="{{ form_data.custom_institution_name }}" class="form-control" placeholder="Örn: Örnek Firma, X Belediyesi, Y Kargo...">
+                                        </div>
+                                        <div class="col-md-6">
+                                            <label class="form-label small fw-bold text-secondary"><i class="bi bi-globe2 me-1"></i>Web Sitesi Bağlantısı (URL)</label>
+                                            <input type="text" name="custom_website_url" value="{{ form_data.custom_website_url }}" class="form-control" placeholder="Örn: https://www.ornekfirma.com">
+                                        </div>
                                     </div>
                                 </div>
 
-                                <div class="mb-4">
+                                <!-- ADIM 3: KATEGORİ, MESAJ VE KVKK GİZLİLİK -->
+                                <div class="mb-3">
+                                    <label class="form-label fw-bold text-secondary"><i class="bi bi-tags-fill me-1"></i>Konu Kategorisi</label>
+                                    <select name="category" class="form-select" required>
+                                        <option value="" disabled {% if not form_data.category %}selected{% endif %}>Kategori seçin...</option>
+                                        {% for cat in categories %}
+                                            <option value="{{ cat }}" {% if form_data.category == cat %}selected{% endif %}>{{ cat }}</option>
+                                        {% endfor %}
+                                    </select>
+                                </div>
+
+                                <div class="mb-3">
                                     <label class="form-label fw-bold text-secondary"><i class="bi bi-pencil-square me-1"></i>Şikayetiniz veya Memnuniyetiniz</label>
-                                    <textarea name="text" class="form-control" rows="4" required minlength="5" placeholder="Yaşadığınız deneyimi yer/zaman detayıyla yazın; yapay zeka duygu, doğruluk/tutarlılık puanı ve kuruma özel çözüm önerisi üretecektir...">{{ form_data.text }}</textarea>
+                                    <textarea name="text" class="form-control" rows="4" required minlength="5" placeholder="Yaşadığınız deneyimi yazın; yapay zeka duygu, doğruluk/tutarlılık puanı ve kuruma özel çözüm önerisi üretecektir...">{{ form_data.text }}</textarea>
+                                </div>
+
+                                <div class="alert alert-light border small mb-4">
+                                    <div class="form-check mb-1">
+                                        <input class="form-check-input" type="checkbox" name="keep_private" id="quickKeepPrivate" {% if form_data.keep_private %}checked{% endif %}>
+                                        <label class="form-check-label fw-semibold text-dark" for="quickKeepPrivate">
+                                            <i class="bi bi-eye-slash-fill text-secondary me-1"></i>Bu bildirimi herkese açık akışta yayınlama (Sadece ilgili kurum yönetimi ve takip kodumla ben göreyim)
+                                        </label>
+                                    </div>
+                                    <div class="text-muted">
+                                        <i class="bi bi-shield-check text-success me-1"></i><strong>KVKK Koruması:</strong> Metinde T.C. kimlik, telefon, e-posta, IBAN, adres veya kişi adı ifşası tespit edilirse sistem bildirimi otomatik olarak herkese açık akıştan gizler.
+                                    </div>
                                 </div>
 
                                 <button type="submit" class="btn btn-primary w-100 py-3 fs-6 fw-bold">
@@ -358,6 +500,16 @@
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
     <script>
         (function() {
+            const instSel = document.getElementById('quickInstSelect');
+            const customFields = document.getElementById('customInstFields');
+            if (instSel && customFields) {
+                const syncCustom = () => {
+                    customFields.style.opacity = instSel.value === '__custom__' ? '1' : '0.6';
+                };
+                instSel.addEventListener('change', syncCustom);
+                syncCustom();
+            }
+
             const btn = document.getElementById('sendCodeBtn');
             const emailInput = document.getElementById('quickEmailInput');
             const msgBox = document.getElementById('codeFeedbackMsg');
