@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ selected_institution.name }} | Kurum Sesi Şikayet ve Memnuniyet Akışı</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
+    <style>
+        body {
+            background: #f1f5f9;
+            min-height: 100vh;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        .inst-hero {
+            background: linear-gradient(135deg, #0f172a 0%, #1e40af 100%);
+            color: #fff;
+            border-radius: 18px;
+        }
+        .kpi-pill {
+            background: rgba(255, 255, 255, 0.12);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 12px;
+            padding: 12px 16px;
+        }
+    </style>
+</head>
+<body>
+    {% include "analyzer/_navbar.html" %}
+
+    <div class="container py-4">
+        <!-- KURUM BAŞLIK VE ÖZET ŞERİDİ -->
+        <div class="inst-hero p-4 p-md-5 mb-4 shadow">
+            <div class="d-flex justify-content-between align-items-start flex-wrap gap-3 mb-4">
+                <div>
+                    <a href="{% url 'student_form' %}" class="text-white-50 text-decoration-none small">
+                        <i class="bi bi-arrow-left me-1"></i>Tüm Kurumlara Dön
+                    </a>
+                    <h2 class="fw-bold mt-1 mb-1"><i class="bi bi-building-fill me-2 text-warning"></i>{{ selected_institution.name }}</h2>
+                    <p class="mb-0 text-white-50 small">Sadece bu kuruma özel olumlu/olumsuz bildirimler, yapay zeka çözümleri ve kullanıcı yorumları.</p>
+                </div>
+                <div style="min-width: 240px;">
+                    <label class="form-label small text-white-50 mb-1">Başka Bir Kuruma Geç</label>
+                    <select class="form-select form-select-sm" onchange="if(this.value) window.location.href=this.value;">
+                        {% for k in kurumlar %}
+                            <option value="{% url 'institution_feed' k.id %}" {% if k.id == selected_institution.id %}selected{% endif %}>
+                                {{ k.name }} ({{ k.total_feedbacks }})
+                            </option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+
+            <div class="row g-3">
+                <div class="col-6 col-md-3">
+                    <div class="kpi-pill">
+                        <div class="small text-white-50">Toplam Bildirim</div>
+                        <div class="fs-4 fw-bold">{{ feed_stats.total }}</div>
+                    </div>
+                </div>
+                <div class="col-6 col-md-3">
+                    <div class="kpi-pill">
+                        <div class="small text-white-50">Olumlu</div>
+                        <div class="fs-4 fw-bold text-success-emphasis" style="color: #86efac !important;">{{ feed_stats.pos }}</div>
+                    </div>
+                </div>
+                <div class="col-6 col-md-3">
+                    <div class="kpi-pill">
+                        <div class="small text-white-50">Olumsuz</div>
+                        <div class="fs-4 fw-bold" style="color: #fca5a5;">{{ feed_stats.neg }}</div>
+                    </div>
+                </div>
+                <div class="col-6 col-md-3">
+                    <div class="kpi-pill">
+                        <div class="small text-white-50">Çözüm Oranı</div>
+                        <div class="fs-4 fw-bold text-warning">%{{ feed_stats.solved_rate }}</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="row g-4">
+            <!-- SOL / ANA AKIŞ -->
+            <div class="col-lg-8">
+                <!-- FİLTRE VE ARAMA -->
+                <div class="card border-0 shadow-sm rounded-4 p-3 mb-4">
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                        <div class="btn-group flex-wrap" role="group">
+                            <a href="{% url 'institution_feed' selected_institution.id %}" class="btn btn-sm {% if not sentiment_filter %}btn-primary{% else %}btn-outline-primary{% endif %}">Tümü</a>
+                            <a href="?duygu=Olumsuz" class="btn btn-sm {% if sentiment_filter == 'Olumsuz' %}btn-danger{% else %}btn-outline-danger{% endif %}">Olumsuz</a>
+                            <a href="?duygu=Olumlu" class="btn btn-sm {% if sentiment_filter == 'Olumlu' %}btn-success{% else %}btn-outline-success{% endif %}">Olumlu</a>
+                            <a href="?duygu=Nötr" class="btn btn-sm {% if sentiment_filter == 'Nötr' %}btn-warning{% else %}btn-outline-secondary{% endif %}">Nötr</a>
+                            <a href="?duygu=Cozuldu" class="btn btn-sm {% if sentiment_filter == 'Cozuldu' %}btn-info text-white{% else %}btn-outline-info{% endif %}">Çözülenler</a>
+                        </div>
+                        <form method="GET" class="d-flex gap-2">
+                            {% if sentiment_filter %}<input type="hidden" name="duygu" value="{{ sentiment_filter }}">{% endif %}
+                            <input type="text" name="q" value="{{ search_query }}" class="form-control form-control-sm" placeholder="Kelime veya kod ara...">
+                            <button type="submit" class="btn btn-sm btn-dark"><i class="bi bi-search"></i></button>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- BİLDİRİM LİSTESİ -->
+                {% for item in feed_feedbacks %}
+                    {% include "analyzer/_feedback_card.html" %}
+                {% empty %}
+                    <div class="card border-0 shadow-sm rounded-4 p-5 text-center text-muted">
+                        <i class="bi bi-inbox fs-1 d-block mb-2"></i>
+                        <h5 class="fw-bold">Gösterilecek Bildirim Bulunamadı</h5>
+                        <p class="small mb-0">Bu filtrede henüz kayıt yok. Sağdaki alandan yeni bir gönderi paylaşabilirsiniz.</p>
+                    </div>
+                {% endfor %}
+            </div>
+
+            <!-- SAĞ SÜTUN: ÜYELER İÇİN GÖNDERİ YAZMA & ÜYELİKSİZ YÖNLENDİRME -->
+            <div class="col-lg-4">
+                <div class="card border-0 shadow-sm rounded-4 overflow-hidden sticky-top" style="top: 80px;">
+                    <div class="card-header bg-primary text-white p-3">
+                        <h6 class="mb-0 fw-bold"><i class="bi bi-pencil-square me-2"></i>{{ selected_institution.name }} Hakkında Yaz</h6>
+                    </div>
+                    <div class="card-body p-4">
+                        {% if is_member_verified %}
+                            <p class="small text-muted mb-3">
+                                <i class="bi bi-patch-check-fill text-success me-1"></i>
+                                <strong>@{{ request.user.username }}</strong> olarak doğrulanmış hesabınızla doğrudan paylaşım yapabilirsiniz.
+                            </p>
+                            <form method="POST" action="{% url 'create_member_feedback' selected_institution.id %}">
+                                {% csrf_token %}
+                                <div class="mb-3">
+                                    <label class="form-label small fw-bold text-secondary">Kategori</label>
+                                    <select name="category" class="form-select" required>
+                                        <option value="" disabled selected>Kategori seçin...</option>
+                                        {% for cat in categories %}
+                                            <option value="{{ cat }}">{{ cat }}</option>
+                                        {% endfor %}
+                                    </select>
+                                </div>
+                                <div class="mb-3">
+                                    <label class="form-label small fw-bold text-secondary">Şikayet veya Memnuniyetiniz</label>
+                                    <textarea name="text" class="form-control" rows="5" required minlength="5" placeholder="Detayları paylaşın; yapay zeka duygu, doğruluk oranı ve kuruma çözüm önerisi oluşturacaktır..."></textarea>
+                                </div>
+                                <button type="submit" class="btn btn-primary w-100 fw-semibold">
+                                    <i class="bi bi-send-fill me-1"></i>Yayınla ve Analiz Et
+                                </button>
+                            </form>
+                        {% else %}
+                            <div class="text-center py-2">
+                                <i class="bi bi-person-badge-fill text-primary" style="font-size: 2.5rem;"></i>
+                                <h6 class="fw-bold mt-2">E-Posta Doğrulamalı Üyelik Gerekli</h6>
+                                <p class="small text-muted">
+                                    Şikayetvar topluluk akışında gönderi paylaşmak ve yorum yazmak için e-posta doğrulamalı üye hesabı ile giriş yapmalısınız.
+                                </p>
+                                <div class="d-grid gap-2 mb-3">
+                                    <a href="{% url 'member_login' %}?next={{ request.get_full_path|urlencode }}" class="btn btn-primary fw-semibold">
+                                        <i class="bi bi-box-arrow-in-right me-1"></i>Üye Girişi Yap
+                                    </a>
+                                    <a href="{% url 'member_register' %}" class="btn btn-outline-primary fw-semibold">
+                                        <i class="bi bi-person-plus-fill me-1"></i>E-Posta ile Üye Ol
+                                    </a>
+                                </div>
+                                <hr>
+                                <p class="small text-muted mb-2">Üyelik açmadan sadece e-posta doğrulama koduyla şikayet iletmek ister misiniz?</p>
+                                <a href="{% url 'student_form' %}?kurum={{ selected_institution.id }}#hizli-sikayet" class="btn btn-sm btn-warning fw-semibold text-dark w-100">
+                                    <i class="bi bi-lightning-charge-fill me-1"></i>Üyeliksiz Kodla Şikayet Yaz
+                                </a>
+                            </div>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

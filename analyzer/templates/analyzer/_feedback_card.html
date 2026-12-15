@@ -1,0 +1,174 @@
+<div class="card border-0 shadow-sm mb-4 rounded-4 overflow-hidden" id="feedback-{{ item.id }}">
+    <div class="card-header bg-white border-bottom py-3 px-4">
+        <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+            <div>
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <span class="fw-bold text-dark">
+                        <i class="bi bi-person-circle text-primary me-1"></i>{{ item.display_author }}
+                    </span>
+                    {% if item.author %}
+                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle">
+                            <i class="bi bi-patch-check-fill me-1"></i>Doğrulanmış Üye
+                        </span>
+                    {% else %}
+                        <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle">
+                            <i class="bi bi-envelope-check-fill me-1"></i>Kodla Doğrulanmış Gönderi
+                        </span>
+                    {% endif %}
+                    <span class="badge bg-secondary">{{ item.category }}</span>
+                    <span class="badge font-monospace bg-light text-dark border">#{{ item.tracking_code }}</span>
+                </div>
+                <small class="text-muted">
+                    <i class="bi bi-clock me-1"></i>{{ item.created_at|date:"d.m.Y H:i" }}
+                </small>
+            </div>
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                {% if item.sentiment == 'Olumlu' %}
+                    <span class="badge bg-success fs-6 px-3 py-2"><i class="bi bi-emoji-smile-fill me-1"></i>Olumlu</span>
+                {% elif item.sentiment == 'Olumsuz' %}
+                    <span class="badge bg-danger fs-6 px-3 py-2"><i class="bi bi-emoji-frown-fill me-1"></i>Olumsuz</span>
+                {% else %}
+                    <span class="badge bg-warning text-dark fs-6 px-3 py-2"><i class="bi bi-emoji-neutral-fill me-1"></i>Nötr</span>
+                {% endif %}
+
+                {% if item.status == 'Çözüldü' %}
+                    <span class="badge bg-primary px-3 py-2"><i class="bi bi-check-circle-fill me-1"></i>Çözüldü</span>
+                {% elif item.status == 'İnceleniyor' %}
+                    <span class="badge bg-warning-subtle text-warning-emphasis border border-warning px-3 py-2"><i class="bi bi-hourglass-split me-1"></i>İnceleniyor</span>
+                {% else %}
+                    <span class="badge bg-secondary-subtle text-secondary-emphasis border px-3 py-2">Beklemede</span>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <div class="card-body p-4">
+        <p class="fs-6 text-dark mb-3" style="white-space: pre-line; line-height: 1.65;">{{ item.text }}</p>
+
+        <!-- YAPAY ZEKA DOĞRULUK / YANILMA & TUTARLILIK KUTUSU -->
+        <div class="p-3 rounded-3 mb-3 border" style="background-color: #f8fafc;">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                <span class="fw-bold small text-primary">
+                    <i class="bi bi-cpu-fill me-1"></i>Yapay Zeka Analiz Güven & Doğruluk Değerlendirmesi
+                </span>
+                <div class="d-flex gap-2 flex-wrap">
+                    <span class="badge bg-success-subtle text-success border border-success-subtle">
+                        <i class="bi bi-check2-circle me-1"></i>%{{ item.effective_accuracy_true }} Doğru
+                    </span>
+                    <span class="badge bg-danger-subtle text-danger border border-danger-subtle">
+                        <i class="bi bi-x-circle me-1"></i>%{{ item.effective_accuracy_false }} Yanlış Payı
+                    </span>
+                    {% if item.ai_consistency_score > 0 %}
+                    <span class="badge bg-indigo-subtle text-dark border" style="background-color: #e0e7ff;">
+                        <i class="bi bi-shield-check me-1 text-primary"></i>Somutluk/Tutarlılık: %{{ item.ai_consistency_score }}
+                    </span>
+                    {% endif %}
+                    {% if item.ai_urgency %}
+                    <span class="badge {% if item.ai_urgency == 'Acil' %}bg-danger{% elif item.ai_urgency == 'Yüksek' %}bg-warning text-dark{% else %}bg-light text-dark border{% endif %}">
+                        Öncelik: {{ item.ai_urgency }}
+                    </span>
+                    {% endif %}
+                </div>
+            </div>
+
+            <div class="progress mb-2" style="height: 8px; border-radius: 99px;">
+                <div class="progress-bar bg-success" role="progressbar" style="width: {{ item.effective_accuracy_true }}%;" title="Doğru: %{{ item.effective_accuracy_true }}"></div>
+                <div class="progress-bar bg-danger opacity-75" role="progressbar" style="width: {{ item.effective_accuracy_false }}%;" title="Yanlış Payı: %{{ item.effective_accuracy_false }}"></div>
+            </div>
+
+            {% if item.ai_summary %}
+            <p class="small text-secondary mb-2">{{ item.ai_summary }}</p>
+            {% endif %}
+            {% if item.ai_consistency_note %}
+            <p class="small text-muted mb-2"><i class="bi bi-info-circle me-1"></i>{{ item.ai_consistency_note }}</p>
+            {% endif %}
+
+            {% if item.ai_solution %}
+            <div class="mt-2 pt-2 border-top">
+                <a class="small fw-bold text-decoration-none text-success" data-bs-toggle="collapse" href="#aiSolution{{ item.id }}" role="button">
+                    <i class="bi bi-lightbulb-fill me-1 text-warning"></i>Yapay Zekanın Kuruma Çözüm Önerisini Göster / Gizle
+                </a>
+                <div class="collapse mt-2" id="aiSolution{{ item.id }}">
+                    <div class="p-3 bg-white rounded-3 border border-success-subtle small text-dark" style="white-space: pre-line;">{{ item.ai_solution }}</div>
+                    <div class="text-end mt-1"><small class="text-muted" style="font-size: 0.72rem;">Motor: {{ item.ai_engine|default:"Hibrit AI" }}</small></div>
+                </div>
+            </div>
+            {% endif %}
+        </div>
+
+        <!-- KURUM YÖNETİCİSİ YANITI + AI YANIT DEĞERLENDİRMESİ -->
+        {% if item.admin_note %}
+        <div class="p-3 rounded-3 mb-3 border-start border-4 border-primary bg-primary-subtle bg-opacity-10">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-1">
+                <strong class="text-primary small"><i class="bi bi-building-check me-1"></i>{{ item.institution.name }} - Resmi Kurum Yanıtı</strong>
+                {% if item.admin_reply_accuracy_true %}
+                <div class="d-flex gap-1">
+                    <span class="badge bg-success">%{{ item.admin_reply_accuracy_true }} Doğru / Yeterli</span>
+                    <span class="badge bg-secondary">%{{ item.admin_reply_accuracy_false }} Eksik</span>
+                </div>
+                {% endif %}
+            </div>
+            <p class="mb-1 text-dark small" style="white-space: pre-line;">{{ item.admin_note }}</p>
+            {% if item.admin_reply_evaluation %}
+            <div class="small text-muted fst-italic mt-1">
+                <i class="bi bi-robot me-1"></i>AI Yanıt Değerlendirmesi: {{ item.admin_reply_evaluation }}
+            </div>
+            {% endif %}
+        </div>
+        {% endif %}
+
+        <!-- TOPLULUK YORUMLARI -->
+        <div class="mt-3 pt-3 border-top">
+            <h6 class="fw-bold text-secondary small mb-3">
+                <i class="bi bi-chat-left-text-fill me-1 text-primary"></i>Kullanıcı Yorumları ({{ item.comments.all|length }})
+            </h6>
+
+            {% for comment in item.comments.all %}
+            <div class="p-3 mb-2 rounded-3 bg-light border">
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-1">
+                    <div>
+                        <strong class="small text-dark">@{{ comment.user.username }}</strong>
+                        <small class="text-muted ms-2">{{ comment.created_at|date:"d.m.Y H:i" }}</small>
+                    </div>
+                    <div class="d-flex gap-1 align-items-center">
+                        <span class="badge {% if comment.sentiment == 'Olumlu' %}bg-success{% elif comment.sentiment == 'Olumsuz' %}bg-danger{% else %}bg-warning text-dark{% endif %}" style="font-size: 0.72rem;">
+                            {{ comment.sentiment }}
+                        </span>
+                        {% if comment.ai_accuracy_true > 0 %}
+                        <span class="badge bg-white text-dark border" style="font-size: 0.7rem;">
+                            %{{ comment.ai_accuracy_true }} Doğru / %{{ comment.ai_accuracy_false }} Yanlış
+                        </span>
+                        {% endif %}
+                    </div>
+                </div>
+                <p class="mb-0 small text-dark">{{ comment.text }}</p>
+            </div>
+            {% empty %}
+            <p class="small text-muted mb-3">Henüz yorum yapılmamış. İlk yorumu siz yazabilirsiniz.</p>
+            {% endfor %}
+
+            {% if is_member_verified %}
+            <form action="{% url 'add_comment' item.id %}" method="POST" class="mt-3">
+                {% csrf_token %}
+                <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                <div class="input-group">
+                    <input type="text" name="comment_text" class="form-control form-control-sm" placeholder="Bu bildirim hakkında yorumunuzu yazın..." required minlength="2">
+                    <button type="submit" class="btn btn-sm btn-primary px-3">
+                        <i class="bi bi-send-fill me-1"></i>Yorum Yap
+                    </button>
+                </div>
+            </form>
+            {% else %}
+            <div class="alert alert-light border d-flex justify-content-between align-items-center flex-wrap gap-2 py-2 px-3 mt-3 mb-0 small">
+                <span class="text-muted">
+                    <i class="bi bi-lock-fill me-1 text-warning"></i>Yorum yapabilmek için <strong>e-posta doğrulamalı üyelik</strong> ile oturum açmalısınız.
+                </span>
+                <div class="d-flex gap-2">
+                    <a href="{% url 'member_login' %}?next={{ request.get_full_path|urlencode }}" class="btn btn-sm btn-outline-primary py-0 px-2">Üye Girişi</a>
+                    <a href="{% url 'member_register' %}" class="btn btn-sm btn-primary py-0 px-2">Üye Ol</a>
+                </div>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>

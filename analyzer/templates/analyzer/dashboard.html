@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>SaaS Yönetim Paneli | {{ kurum_adi }}</title>
+    <title>Kurum Yönetim Paneli | {{ kurum_adi }}</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
@@ -13,40 +13,55 @@
         [data-bs-theme="light"] body { background-color: #f4f6f9; }
         [data-bs-theme="dark"] body { background-color: #121212; }
         [data-bs-theme="dark"] .modern-card, [data-bs-theme="dark"] .card-stat, [data-bs-theme="dark"] .card-header { background-color: #1e1e1e !important; border-color: #333; }
-        .card-stat { border-left: 5px solid; border-radius: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); transition: transform 0.2s;}
-        .card-stat:hover { transform: translateY(-5px); }
-        .border-pos { border-color: #198754; } 
+        .card-stat { border-left: 5px solid; border-radius: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); transition: transform 0.2s; }
+        .card-stat:hover { transform: translateY(-4px); }
+        .border-pos { border-color: #198754; }
         .border-neg { border-color: #dc3545; }
-        .border-neu { border-color: #ffc107; } 
+        .border-neu { border-color: #ffc107; }
         .border-tot { border-color: #0d6efd; }
         .modern-card { border: none; border-radius: 12px; box-shadow: 0 5px 15px rgba(0,0,0,0.05); }
-        .red-alert-row { background-color: rgba(220, 53, 69, 0.1) !important; border-left: 4px solid #dc3545; }
+        .red-alert-row { background-color: rgba(220, 53, 69, 0.08) !important; border-left: 4px solid #dc3545; }
         .red-alert-text { animation: blink 1.5s infinite; color: #dc3545; font-weight: bold; }
         @keyframes blink { 0% { opacity: 1; } 50% { opacity: 0.5; } 100% { opacity: 1; } }
     </style>
 </head>
 <body>
 <nav class="navbar navbar-expand-lg navbar-dark bg-dark mb-3 px-3 shadow-sm">
-    <a class="navbar-brand fw-bold" href="#">
-        <i class="bi bi-buildings-fill me-2 text-info"></i>SaaS Merkezi
+    <a class="navbar-brand fw-bold" href="{% url 'dashboard' %}">
+        <i class="bi bi-buildings-fill me-2 text-info"></i>Kurum Sesi Yönetim
     </a>
-    <div class="ms-auto d-flex align-items-center">
-        <button class="btn btn-outline-light btn-sm me-4 rounded-circle" id="themeToggle" title="Gece/Gündüz Modu">
+    <div class="ms-auto d-flex align-items-center flex-wrap gap-2">
+        <a href="{% url 'student_form' %}" class="btn btn-outline-info btn-sm">
+            <i class="bi bi-globe me-1"></i>Topluluk Akışı
+        </a>
+        <button class="btn btn-outline-light btn-sm rounded-circle" id="themeToggle" title="Gece/Gündüz Modu">
             <i class="bi bi-moon-stars-fill"></i>
         </button>
-        <span class="badge bg-primary fs-6 me-4"><i class="bi bi-building me-1"></i> {{ kurum_adi }}</span>
-        <span class="text-light me-4"><i class="bi bi-person-circle me-1"></i> {{ request.user.username }}</span>
+        <span class="badge bg-primary fs-6"><i class="bi bi-building me-1"></i> {{ kurum_adi }}</span>
+        <span class="text-light small"><i class="bi bi-person-circle me-1"></i> {{ request.user.username }}</span>
         <form action="{% url 'logout' %}" method="post" class="m-0">
             {% csrf_token %}
-            <button type="submit" class="btn btn-sm btn-danger"><i class="bi bi-box-arrow-right me-1"></i>Çıkış Yap</button>
+            <button type="submit" class="btn btn-sm btn-danger"><i class="bi bi-box-arrow-right me-1"></i>Çıkış</button>
         </form>
     </div>
 </nav>
 
 <div class="container-fluid px-4" id="dashboard-content">
-    <div class="d-flex justify-content-between align-items-center mb-4">
-        <h4 class="mb-0 text-secondary fw-bold">Sistem Özeti</h4>
-        <div class="d-flex gap-2">
+    {% if messages %}
+        {% for message in messages %}
+        <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags|default:'info' }}{% endif %} alert-dismissible fade show">
+            {{ message }}
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+        {% endfor %}
+    {% endif %}
+
+    <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+        <div>
+            <h4 class="mb-0 text-secondary fw-bold">Yapay Zeka Destekli Kurum Özeti</h4>
+            <small class="text-muted">Ortalama AI Doğruluk Güveni: <strong>%{{ avg_accuracy }}</strong> • Ortalama Somutluk/Tutarlılık: <strong>%{{ avg_consistency }}</strong></small>
+        </div>
+        <div class="d-flex gap-2 data-ignore-pdf">
             <button onclick="generatePDF()" class="btn btn-sm btn-danger shadow-sm">
                 <i class="bi bi-file-earmark-pdf-fill me-1"></i>PDF Rapor Al
             </button>
@@ -56,7 +71,7 @@
         </div>
     </div>
 
-    <div class="row mb-4">
+    <div class="row mb-4 g-3">
         <div class="col-md-3">
             <div class="card card-stat border-tot p-3 bg-white">
                 <h6 class="text-muted fw-bold text-uppercase" style="font-size: 0.8rem;">Toplam Bildirim</h6>
@@ -87,7 +102,7 @@
         <div class="col-12">
             <div class="card modern-card">
                 <div class="card-header bg-white pt-3 pb-2 border-bottom-0">
-                    <h5 class="mb-0 text-secondary"><i class="bi bi-bar-chart-steps me-2 text-info"></i>Departman Analizi</h5>
+                    <h5 class="mb-0 text-secondary"><i class="bi bi-bar-chart-steps me-2 text-info"></i>Departman Yoğunluk Analizi</h5>
                 </div>
                 <div class="card-body p-4">
                     <div class="row">
@@ -112,8 +127,8 @@
         </div>
     </div>
 
-    <div class="row mb-4">
-        <div class="col-md-3">
+    <div class="row mb-4 g-3">
+        <div class="col-lg-3">
             <div class="card modern-card h-100">
                 <div class="card-header bg-white pt-3 pb-2">
                     <h5 class="mb-0 text-secondary"><i class="bi bi-pie-chart-fill me-2 text-success"></i>Duygu Dağılımı</h5>
@@ -125,94 +140,74 @@
                 </div>
             </div>
         </div>
-        
-        <div class="col-md-9">
+
+        <div class="col-lg-9">
             <div class="card modern-card h-100">
-                <div class="card-header bg-white pt-3 pb-2 d-flex justify-content-between align-items-center">
-                    <h5 class="mb-0 text-secondary"><i class="bi bi-ticket-detailed me-2 text-primary"></i>Destek Talepleri</h5>
+                <div class="card-header bg-white pt-3 pb-2 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <h5 class="mb-0 text-secondary"><i class="bi bi-ticket-detailed me-2 text-primary"></i>Destek Talepleri & AI Çözüm Önerileri</h5>
                     <div class="input-group input-group-sm w-50 shadow-sm data-ignore-pdf">
                         <span class="input-group-text bg-light"><i class="bi bi-search"></i></span>
-                        <input type="text" id="tableSearch" class="form-control" placeholder="Koda veya metne göre ara...">
+                        <input type="text" id="tableSearch" class="form-control" placeholder="Koda, kategoriye veya metne göre ara...">
                     </div>
                 </div>
-                <div class="card-body p-0" style="max-height: 400px; overflow-y: auto;">
-                    <table class="table table-hover mb-0" id="ticketTable">
+                <div class="card-body p-0" style="max-height: 460px; overflow-y: auto;">
+                    <table class="table table-hover mb-0 align-middle" id="ticketTable">
                         <thead class="table-dark sticky-top">
                             <tr>
-                                <th>Durum (AI)</th>
+                                <th>Duygu & AI Doğruluk</th>
                                 <th>Takip Kodu</th>
                                 <th>Kategori</th>
-                                <th>Metin</th>
+                                <th>Bildirim</th>
                                 <th>Süreç</th>
                                 <th class="data-ignore-pdf">İşlem</th>
                             </tr>
                         </thead>
                         <tbody>
                             {% for item in feedbacks %}
-                            <tr class="ticket-row {% if item.sentiment == 'Olumsuz' and item.score >= 95.0 and item.status == 'Beklemede' %}red-alert-row{% endif %}">
-                                <td class="align-middle">
-                                    {% if item.sentiment == 'Olumsuz' and item.score >= 95.0 and item.status == 'Beklemede' %}
-                                        <span class="red-alert-text"><i class="bi bi-exclamation-triangle-fill"></i> ACİL (%{{ item.score }})</span>
-                                    {% elif item.sentiment == 'Olumlu' %}
-                                        <span class="badge bg-success">Olumlu</span>
-                                    {% elif item.sentiment == 'Olumsuz' %}
-                                        <span class="badge bg-danger">Olumsuz</span>
-                                    {% else %}
-                                        <span class="badge bg-warning text-dark">Nötr</span>
-                                    {% endif %}
+                            <tr class="ticket-row {% if item.sentiment == 'Olumsuz' and item.ai_urgency == 'Acil' and item.status == 'Beklemede' %}red-alert-row{% elif item.sentiment == 'Olumsuz' and item.score >= 95.0 and item.status == 'Beklemede' %}red-alert-row{% endif %}">
+                                <td>
+                                    <div class="mb-1">
+                                        {% if item.sentiment == 'Olumsuz' and item.ai_urgency == 'Acil' and item.status == 'Beklemede' %}
+                                            <span class="red-alert-text"><i class="bi bi-exclamation-triangle-fill"></i> ACİL Olumsuz</span>
+                                        {% elif item.sentiment == 'Olumlu' %}
+                                            <span class="badge bg-success">Olumlu</span>
+                                        {% elif item.sentiment == 'Olumsuz' %}
+                                            <span class="badge bg-danger">Olumsuz</span>
+                                        {% else %}
+                                            <span class="badge bg-warning text-dark">Nötr</span>
+                                        {% endif %}
+                                    </div>
+                                    <div class="d-flex gap-1 flex-wrap" style="font-size: 0.72rem;">
+                                        <span class="badge bg-success-subtle text-success border border-success-subtle">%{{ item.effective_accuracy_true }} Doğru</span>
+                                        <span class="badge bg-danger-subtle text-danger border border-danger-subtle">%{{ item.effective_accuracy_false }} Yanlış</span>
+                                        {% if item.ai_consistency_score > 0 %}
+                                        <span class="badge bg-light text-dark border">Tutarlılık: %{{ item.ai_consistency_score }}</span>
+                                        {% endif %}
+                                    </div>
                                 </td>
-                                <td class="align-middle fw-bold text-primary font-monospace">{{ item.tracking_code }}</td>
-                                <td class="align-middle"><span class="badge bg-secondary">{{ item.category }}</span></td>
-                                <td class="align-middle text-truncate" style="max-width: 200px;" title="{{ item.text }}">{{ item.text }}</td>
-                                <td class="align-middle">
+                                <td class="fw-bold text-primary font-monospace">{{ item.tracking_code }}</td>
+                                <td><span class="badge bg-secondary">{{ item.category }}</span></td>
+                                <td class="text-truncate" style="max-width: 220px;" title="{{ item.text }}">{{ item.text }}</td>
+                                <td>
                                     {% if item.status == 'Beklemede' %}<span class="badge bg-secondary">Beklemede</span>
                                     {% elif item.status == 'İnceleniyor' %}<span class="badge bg-warning text-dark">İnceleniyor</span>
                                     {% elif item.status == 'Çözüldü' %}<span class="badge bg-primary">Çözüldü</span>
                                     {% endif %}
                                 </td>
-                                <td class="align-middle data-ignore-pdf">
-                                    <button class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#updateModal{{ item.id }}">
-                                        <i class="bi bi-reply-fill"></i> Yanıtla
-                                    </button>
-                                </td>
-                            </tr>
-
-                            <!-- YANITLAMA MODALI -->
-                            <div class="modal fade" id="updateModal{{ item.id }}" tabindex="-1">
-                                <div class="modal-dialog">
-                                    <div class="modal-content">
-                                        <form action="{% url 'update_status' item.id %}" method="POST">
+                                <td class="data-ignore-pdf">
+                                    <div class="d-flex gap-1">
+                                        <button class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#updateModal{{ item.id }}">
+                                            <i class="bi bi-robot"></i> İncele & Yanıtla
+                                        </button>
+                                        <form action="{% url 'reanalyze_feedback' item.id %}" method="POST" class="m-0">
                                             {% csrf_token %}
-                                            <div class="modal-header bg-light">
-                                                <h5 class="modal-title text-primary"><i class="bi bi-ticket-detailed me-2"></i>Bilet: {{ item.tracking_code }}</h5>
-                                                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-                                            </div>
-                                            <div class="modal-body">
-                                                <div class="mb-3 p-3 bg-light rounded border">
-                                                    <small class="text-muted fw-bold d-block mb-1">Öğrencinin Mesajı:</small>
-                                                    {{ item.text }}
-                                                </div>
-                                                <div class="mb-3">
-                                                    <label class="form-label fw-bold">Şikayet Durumu</label>
-                                                    <select name="status" class="form-select">
-                                                        <option value="Beklemede" {% if item.status == 'Beklemede' %}selected{% endif %}>Beklemede</option>
-                                                        <option value="İnceleniyor" {% if item.status == 'İnceleniyor' %}selected{% endif %}>İnceleniyor</option>
-                                                        <option value="Çözüldü" {% if item.status == 'Çözüldü' %}selected{% endif %}>Çözüldü</option>
-                                                    </select>
-                                                </div>
-                                                <div class="mb-3">
-                                                    <label class="form-label fw-bold">Yönetici Notu</label>
-                                                    <textarea name="admin_note" class="form-control" rows="3" placeholder="Öğrenciye iletilecek cevabı yazın...">{{ item.admin_note|default_if_none:'' }}</textarea>
-                                                </div>
-                                            </div>
-                                            <div class="modal-footer">
-                                                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">İptal</button>
-                                                <button type="submit" class="btn btn-primary"><i class="bi bi-send-fill me-1"></i>Kaydet ve Güncelle</button>
-                                            </div>
+                                            <button type="submit" class="btn btn-sm btn-outline-secondary" title="Gelişmiş AI ile yeniden analiz et">
+                                                <i class="bi bi-arrow-clockwise"></i>
+                                            </button>
                                         </form>
                                     </div>
-                                </div>
-                            </div>
+                                </td>
+                            </tr>
                             {% empty %}
                             <tr>
                                 <td colspan="6" class="text-center py-5 text-muted">
@@ -231,7 +226,7 @@
     <div class="row mt-4 mb-4">
         <div class="col-12 text-center text-muted small">
             <hr class="mb-3 w-50 mx-auto opacity-25">
-            <strong>Samsun Üniversitesi</strong> - Arka Yüz Yazılım Geliştirme Projesi<br>
+            <strong>Samsun Üniversitesi</strong> - Kurum Sesi AI Yönetim Platformu<br>
             <span class="badge bg-dark mt-2 p-2" style="font-size: 0.85rem; letter-spacing: 0.5px;">
                 <i class="bi bi-terminal-fill me-1"></i> Backend & SaaS Mimari: Ömer Faruk Özcan
             </span>
@@ -239,8 +234,109 @@
     </div>
 </div>
 
+<!-- YANITLAMA & AI ÇÖZÜM ÖNERİSİ MODALLARI -->
+{% for item in feedbacks %}
+<div class="modal fade" id="updateModal{{ item.id }}" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <form action="{% url 'update_status' item.id %}" method="POST">
+                {% csrf_token %}
+                <div class="modal-header bg-light">
+                    <h5 class="modal-title text-primary">
+                        <i class="bi bi-ticket-detailed me-2"></i>Bilet: {{ item.tracking_code }} ({{ item.category }})
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3 p-3 bg-light rounded border">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <small class="text-muted fw-bold">Kullanıcı Mesajı ({{ item.display_author }}):</small>
+                            <span class="badge {% if item.sentiment == 'Olumlu' %}bg-success{% elif item.sentiment == 'Olumsuz' %}bg-danger{% else %}bg-warning text-dark{% endif %}">
+                                {{ item.sentiment }}
+                            </span>
+                        </div>
+                        <div style="white-space: pre-line;">{{ item.text }}</div>
+                    </div>
+
+                    <!-- AI DEĞERLENDİRME & ÇÖZÜM ÖNERİSİ -->
+                    <div class="mb-3 p-3 rounded border border-primary-subtle" style="background: #f0f7ff;">
+                        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                            <strong class="text-primary small"><i class="bi bi-cpu-fill me-1"></i>Yapay Zeka Analiz & Çözüm Danışmanı</strong>
+                            <div class="d-flex gap-1 flex-wrap">
+                                <span class="badge bg-success">%{{ item.effective_accuracy_true }} Doğru</span>
+                                <span class="badge bg-danger">%{{ item.effective_accuracy_false }} Yanlış Payı</span>
+                                {% if item.ai_consistency_score > 0 %}
+                                <span class="badge bg-dark">Somutluk/Tutarlılık: %{{ item.ai_consistency_score }}</span>
+                                {% endif %}
+                                <span class="badge bg-info text-dark">Öncelik: {{ item.ai_urgency|default:"Orta" }}</span>
+                            </div>
+                        </div>
+
+                        {% if item.ai_summary %}
+                            <p class="small text-dark mb-2">{{ item.ai_summary }}</p>
+                        {% endif %}
+                        {% if item.ai_consistency_note %}
+                            <p class="small text-muted mb-2"><i class="bi bi-shield-check me-1"></i>{{ item.ai_consistency_note }}</p>
+                        {% endif %}
+
+                        {% if item.ai_solution %}
+                            <div class="p-3 bg-white rounded border border-success-subtle mt-2">
+                                <div class="d-flex justify-content-between align-items-center mb-1">
+                                    <strong class="small text-success"><i class="bi bi-lightbulb-fill text-warning me-1"></i>Kuruma Özel Çözüm Önerisi:</strong>
+                                    <button type="button" class="btn btn-sm btn-outline-success py-0 px-2" onclick="copySuggestion('aiSolText{{ item.id }}', 'adminNote{{ item.id }}')">
+                                        <i class="bi bi-clipboard-check me-1"></i>Yanıta Aktar
+                                    </button>
+                                </div>
+                                <div id="aiSolText{{ item.id }}" class="small text-dark" style="white-space: pre-line;">{{ item.ai_solution }}</div>
+                            </div>
+                        {% else %}
+                            <p class="small text-muted mb-0">Bu eski kayıt için henüz çözüm önerisi üretilmemiş. Tablodaki yenile (<i class="bi bi-arrow-clockwise"></i>) butonuyla analiz edebilirsiniz.</p>
+                        {% endif %}
+                    </div>
+
+                    {% if item.admin_reply_accuracy_true %}
+                    <div class="mb-3 p-2 px-3 rounded border bg-light small">
+                        <strong>Mevcut Yanıtınızın AI Değerlendirmesi:</strong>
+                        <span class="badge bg-success ms-1">%{{ item.admin_reply_accuracy_true }} Doğru / Yeterli</span>
+                        <span class="badge bg-secondary ms-1">%{{ item.admin_reply_accuracy_false }} Eksik</span>
+                        <div class="text-muted mt-1">{{ item.admin_reply_evaluation }}</div>
+                    </div>
+                    {% endif %}
+
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Şikayet Durumu</label>
+                        <select name="status" class="form-select">
+                            <option value="Beklemede" {% if item.status == 'Beklemede' %}selected{% endif %}>Beklemede</option>
+                            <option value="İnceleniyor" {% if item.status == 'İnceleniyor' %}selected{% endif %}>İnceleniyor</option>
+                            <option value="Çözüldü" {% if item.status == 'Çözüldü' %}selected{% endif %}>Çözüldü</option>
+                        </select>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label fw-bold">Yönetici Yanıtı (Kaydedince AI tarafından doğruluk puanı da hesaplanır)</label>
+                        <textarea name="admin_note" id="adminNote{{ item.id }}" class="form-control" rows="4" placeholder="Kullanıcıya iletilecek resmi kurum yanıtını yazın...">{{ item.admin_note|default_if_none:'' }}</textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">İptal</button>
+                    <button type="submit" class="btn btn-primary"><i class="bi bi-send-fill me-1"></i>Kaydet ve Güncelle</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endfor %}
+
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
 <script>
+    function copySuggestion(srcId, targetId) {
+        const src = document.getElementById(srcId);
+        const dst = document.getElementById(targetId);
+        if (src && dst) {
+            dst.value = "Geri bildiriminiz için teşekkür ederiz. Yapılan değerlendirme doğrultusunda şu adımlar planlanmıştır:\n\n" + src.innerText.trim();
+            dst.focus();
+        }
+    }
+
     const themeToggleBtn = document.getElementById('themeToggle');
     const htmlElement = document.documentElement;
     const savedTheme = localStorage.getItem('saas_theme') || 'light';
@@ -270,7 +366,7 @@
         const element = document.getElementById('dashboard-content');
         const opt = {
             margin:       0.3,
-            filename:     'SaaS_Kurum_Raporu.pdf',
+            filename:     'Kurum_Sesi_AI_Raporu.pdf',
             image:        { type: 'jpeg', quality: 0.98 },
             html2canvas:  { scale: 2, useCORS: true },
             jsPDF:        { unit: 'in', format: 'a4', orientation: 'landscape' }
@@ -293,17 +389,17 @@
     const ctx = document.getElementById('aiChart').getContext('2d');
     new Chart(ctx, {
         type: 'doughnut',
-        data: { 
-            labels: ['Olumlu', 'Olumsuz', 'Nötr'], 
-            datasets: [{ 
-                data: [{{ pos_count }}, {{ neg_count }}, {{ neu_count }}], 
-                backgroundColor: ['#198754', '#dc3545', '#ffc107'], 
+        data: {
+            labels: ['Olumlu', 'Olumsuz', 'Nötr'],
+            datasets: [{
+                data: [{{ pos_count }}, {{ neg_count }}, {{ neu_count }}],
+                backgroundColor: ['#198754', '#dc3545', '#ffc107'],
                 borderWidth: 0,
                 hoverOffset: 4
-            }] 
+            }]
         },
-        options: { 
-            responsive: true, 
+        options: {
+            responsive: true,
             maintainAspectRatio: false,
             cutout: '70%',
             plugins: { legend: { position: 'bottom', labels: { padding: 15 } } }

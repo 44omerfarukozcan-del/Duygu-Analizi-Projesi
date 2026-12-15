@@ -4,14 +4,43 @@ import os
 # Temel dizin yolu
 BASE_DIR = Path(__file__).resolve().parent.parent
 
+
+def _load_dotenv(env_path: Path):
+    """Hafif .env yukleyici (ek paket gerektirmez)."""
+    if not env_path.exists():
+        return
+    try:
+        for raw_line in env_path.read_text(encoding='utf-8').splitlines():
+            line = raw_line.strip()
+            if not line or line.startswith('#') or '=' not in line:
+                continue
+            key, val = line.split('=', 1)
+            key = key.strip()
+            val = val.strip().strip('"').strip("'")
+            if key and key not in os.environ:
+                os.environ[key] = val
+    except OSError:
+        pass
+
+
+_load_dotenv(BASE_DIR / '.env')
+
 # GÜVENLİK: Canlı ortamda bu anahtarı .env dosyası ile gizleyeceğiz
-SECRET_KEY = 'django-insecure-kendi-gizli-anahtarini-buraya-yaz'
+SECRET_KEY = os.environ.get('DJANGO_SECRET_KEY', 'django-insecure-kendi-gizli-anahtarini-buraya-yaz')
 
 # GÜVENLİK: Sunucuya çıktığımızda DEBUG = False olmak ZORUNDA
-DEBUG = True
+DEBUG = os.environ.get('DJANGO_DEBUG', 'True').lower() in ('1', 'true', 'yes', 'on')
 
 # ALAN ADI İZNİ: Sisteme erişebilecek yasal adresler
 ALLOWED_HOSTS = ['kurumsesi.com', 'www.kurumsesi.com', 'localhost', '127.0.0.1']
+
+CSRF_TRUSTED_ORIGINS = [
+    'https://kurumsesi.com',
+    'https://www.kurumsesi.com',
+    'http://localhost:8000',
+    'http://127.0.0.1:8000',
+]
+SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 
 INSTALLED_APPS = [
     'django.contrib.admin',
@@ -20,9 +49,8 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
-    # Kendi yazdığın uygulamalar:
-    # 'core', 
-    # 'analyzer',
+    'core', 
+    'analyzer',
 ]
 
 MIDDLEWARE = [
@@ -35,13 +63,12 @@ MIDDLEWARE = [
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
 
-# DİKKAT: Kendi ana proje klasörünün adını yaz (Örn: 'kurumsesi.urls')
-ROOT_URLCONF = 'projenin_ana_klasoru.urls' 
+ROOT_URLCONF = 'core.urls' 
 
 TEMPLATES = [
     {
         'BACKEND': 'django.template.backends.django.DjangoTemplates',
-        'DIRS': [BASE_DIR / 'templates'], # HTML dosyalarının aranacağı kök klasör
+        'DIRS': [BASE_DIR / 'templates'], 
         'APP_DIRS': True,
         'OPTIONS': {
             'context_processors': [
@@ -54,31 +81,16 @@ TEMPLATES = [
     },
 ]
 
-# DİKKAT: Kendi ana proje klasörünün adını yaz
-WSGI_APPLICATION = 'projenin_ana_klasoru.wsgi.application' 
+WSGI_APPLICATION = 'core.wsgi.application' 
 
 
 # --- VERİTABANI AYARLARI ---
-# VSC üzerinde çalışırken SQLite aktif kalacak.
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.sqlite3',
         'NAME': BASE_DIR / 'db.sqlite3',
     }
 }
-
-# Sunucuya bağlandığımızda üstteki SQLite kodunu yoruma alıp bunu açacağız:
-# DATABASES = {
-#     'default': {
-#         'ENGINE': 'django.db.backends.postgresql_psycopg2',
-#         'NAME': 'kurumsesi_db',
-#         'USER': 'kurumsesi_user',
-#         'PASSWORD': 'sunucuda_belirleyecegimiz_sifre',
-#         'HOST': 'localhost',
-#         'PORT': '5432',
-#     }
-# }
-
 
 AUTH_PASSWORD_VALIDATORS = [
     {'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator',},
@@ -106,9 +118,20 @@ MEDIA_ROOT = BASE_DIR / 'media'
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 
-EMAIL_HOST_USER = 'noreply.sistem.merkezi@gmail.com'
-EMAIL_HOST_PASSWORD = 'itzuhjxwqjkqnkko'
-DEFAULT_FROM_EMAIL = 'Kurum Sesi Bildirim <noreply.sistem.merkezi@gmail.com>'
+# --- E-POSTA (SMTP) AYARLARI ---
+EMAIL_BACKEND = os.environ.get('EMAIL_BACKEND', 'django.core.mail.backends.smtp.EmailBackend')
+EMAIL_HOST = os.environ.get('EMAIL_HOST', 'smtp.gmail.com')
+EMAIL_PORT = int(os.environ.get('EMAIL_PORT', '587'))
+EMAIL_USE_TLS = os.environ.get('EMAIL_USE_TLS', 'True').lower() in ('1', 'true', 'yes')
+EMAIL_HOST_USER = os.environ.get('EMAIL_HOST_USER', 'noreply.sistem.merkezi@gmail.com')
+EMAIL_HOST_PASSWORD = os.environ.get('EMAIL_HOST_PASSWORD', 'itzuhjxwqjkqnkko')
+DEFAULT_FROM_EMAIL = os.environ.get('DEFAULT_FROM_EMAIL', 'Kurum Sesi Bildirim <noreply.sistem.merkezi@gmail.com>')
+
+# --- YAPAY ZEKA (GOOGLE GEMINI API + YEREL BERT HIBRIT) ---
+GEMINI_API_KEY = os.environ.get('GEMINI_API_KEY', '')
+GEMINI_MODEL = os.environ.get('GEMINI_MODEL', 'gemini-3.1-flash-lite')
+AI_ENABLE_LOCAL_BERT = os.environ.get('AI_ENABLE_LOCAL_BERT', 'True').lower() in ('1', 'true', 'yes')
+
 
 # --- LOGLAMA (HATA TAKİBİ) ---
 LOGGING = {
@@ -130,14 +153,16 @@ LOGGING = {
     },
 }
 
-
 # --- GÜVENLİK VE HTTPS AYARLARI (CANLI ORTAMDA AÇILACAK) ---
 # SECURE_SSL_REDIRECT = True
 # SESSION_COOKIE_SECURE = True
 # CSRF_COOKIE_SECURE = True
 # SECURE_BROWSER_XSS_FILTER = True
 
-
 # --- ASENKRON GÖREV YÖNETİMİ (YAPAY ZEKA İÇİN - CELERY & REDIS) ---
 # CELERY_BROKER_URL = 'redis://localhost:6379/0'
 # CELERY_RESULT_BACKEND = 'redis://localhost:6379/0'
+
+# --- GİRİŞ/ÇIKIŞ YÖNLENDİRMELERİ ---
+LOGIN_REDIRECT_URL = '/dashboard/'
+LOGOUT_REDIRECT_URL = '/login/'

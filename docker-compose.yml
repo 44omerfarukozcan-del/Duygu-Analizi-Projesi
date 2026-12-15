@@ -9,6 +9,8 @@ services:
       - "8000:8000"
     volumes:
       - .:/app
+    env_file:
+      - .env
     environment:
-      - DEBUG=1
+      - DJANGO_DEBUG=True
       - DJANGO_ALLOWED_HOSTS=localhost 127.0.0.1 [::1]

@@ -3,30 +3,32 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Şikayet Takip Sistemi</title>
+    <title>Şikayet Takip Sistemi | Kurum Sesi</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
     <style>
-        body { background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%); min-height: 100vh; display: flex; flex-direction: column; }
-        .track-card { border: none; border-radius: 15px; box-shadow: 0 15px 35px rgba(0,0,0,0.1); background-color: rgba(255, 255, 255, 0.95); }
-        .card-header { background: linear-gradient(to right, #0dcaf0, #0d6efd); color: white; border-radius: 15px 15px 0 0 !important; padding: 1.5rem; }
+        body { background: #f1f5f9; min-height: 100vh; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        .track-card { border: none; border-radius: 18px; box-shadow: 0 15px 35px rgba(15,23,42,0.08); background-color: #fff; }
+        .card-header { background: linear-gradient(135deg, #0284c7, #1d4ed8); color: white; border-radius: 18px 18px 0 0 !important; padding: 1.5rem; }
     </style>
 </head>
-<body class="align-items-center pt-5">
-    <div class="container" style="max-width: 600px;">
+<body>
+    {% include "analyzer/_navbar.html" %}
+
+    <div class="container py-5" style="max-width: 720px;">
         <div class="card track-card mb-4">
             <div class="card-header text-center">
-                <h3 class="mb-1"><i class="bi bi-search me-2"></i>Durum Sorgulama</h3>
-                <p class="mb-0 text-white-50 small">Takip numaranız ile şikayetinizin durumunu öğrenin.</p>
+                <h3 class="mb-1 fw-bold"><i class="bi bi-search me-2"></i>Durum & AI Analiz Sorgulama</h3>
+                <p class="mb-0 text-white-50 small">Takip numaranız ile bildiriminizin sürecini, yapay zeka analizini ve kurum yanıtını görüntüleyin.</p>
             </div>
-            
+
             <div class="card-body p-4">
                 <form method="POST">
                     {% csrf_token %}
                     <div class="input-group mb-3">
                         <span class="input-group-text bg-light"><i class="bi bi-ticket-detailed-fill text-secondary"></i></span>
-                        <input type="text" name="tracking_code" class="form-control form-control-lg text-uppercase" placeholder="Örn: A1B2C3D4" required>
-                        <button class="btn btn-primary px-4" type="submit">Sorgula</button>
+                        <input type="text" name="tracking_code" value="{{ code }}" class="form-control form-control-lg text-uppercase font-monospace" placeholder="Örn: A1B2C3D4" required>
+                        <button class="btn btn-primary px-4 fw-semibold" type="submit">Sorgula</button>
                     </div>
                 </form>
 
@@ -36,38 +38,80 @@
 
                 {% if feedback %}
                     <hr class="my-4">
-                    <h5 class="text-secondary fw-bold mb-3">Sorgu Sonucu:</h5>
-                    <div class="bg-light p-3 rounded border">
-                        <p class="mb-2"><strong>Kurum:</strong> <span class="badge bg-primary">{{ feedback.institution.name }}</span></p>
-                        <p class="mb-2"><strong>Kategori:</strong> <span class="badge bg-secondary">{{ feedback.category }}</span></p>
-                        <p class="mb-2"><strong>İletilen Mesaj:</strong> <br> <span class="text-muted small">{{ feedback.text }}</span></p>
-                        
-                        <div class="mt-3 p-2 rounded 
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                        <h5 class="text-secondary fw-bold mb-0">Sorgu Sonucu (#{{ feedback.tracking_code }})</h5>
+                        <a href="{% url 'institution_feed' feedback.institution.id %}#feedback-{{ feedback.id }}" class="btn btn-sm btn-outline-primary">
+                            <i class="bi bi-chat-dots me-1"></i>Kurum Akışında Gör
+                        </a>
+                    </div>
+
+                    <div class="bg-light p-4 rounded-4 border">
+                        <div class="d-flex gap-2 flex-wrap mb-3">
+                            <span class="badge bg-primary">{{ feedback.institution.name }}</span>
+                            <span class="badge bg-secondary">{{ feedback.category }}</span>
+                            <span class="badge {% if feedback.sentiment == 'Olumlu' %}bg-success{% elif feedback.sentiment == 'Olumsuz' %}bg-danger{% else %}bg-warning text-dark{% endif %}">
+                                {{ feedback.sentiment }}
+                            </span>
+                            <span class="badge bg-success-subtle text-success border border-success-subtle">%{{ feedback.effective_accuracy_true }} Doğru</span>
+                            <span class="badge bg-danger-subtle text-danger border border-danger-subtle">%{{ feedback.effective_accuracy_false }} Yanlış Payı</span>
+                            {% if feedback.ai_consistency_score > 0 %}
+                            <span class="badge bg-dark">Somutluk/Tutarlılık: %{{ feedback.ai_consistency_score }}</span>
+                            {% endif %}
+                        </div>
+
+                        <p class="mb-3"><strong>İletilen Mesaj:</strong><br><span class="text-dark">{{ feedback.text }}</span></p>
+
+                        <div class="p-2 px-3 rounded mb-3
                             {% if feedback.status == 'Çözüldü' %}bg-success text-white
                             {% elif feedback.status == 'İnceleniyor' %}bg-warning text-dark
                             {% else %}bg-secondary text-white{% endif %}">
                             <i class="bi bi-info-circle-fill me-1"></i> <strong>Durum:</strong> {{ feedback.status }}
                         </div>
 
+                        {% if feedback.ai_summary %}
+                        <div class="p-3 bg-white rounded-3 border mb-3 small">
+                            <strong class="text-primary d-block mb-1"><i class="bi bi-cpu-fill me-1"></i>Yapay Zeka Değerlendirmesi:</strong>
+                            <p class="mb-1 text-dark">{{ feedback.ai_summary }}</p>
+                            {% if feedback.ai_consistency_note %}
+                            <div class="text-muted">{{ feedback.ai_consistency_note }}</div>
+                            {% endif %}
+                        </div>
+                        {% endif %}
+
+                        {% if feedback.ai_solution %}
+                        <div class="p-3 bg-white rounded-3 border border-success-subtle mb-3 small">
+                            <strong class="text-success d-block mb-1"><i class="bi bi-lightbulb-fill text-warning me-1"></i>Kuruma Yapay Zeka Çözüm Önerisi:</strong>
+                            <div style="white-space: pre-line;">{{ feedback.ai_solution }}</div>
+                        </div>
+                        {% endif %}
+
                         {% if feedback.admin_note %}
-                            <div class="mt-3 p-3 bg-white border-start border-4 border-primary rounded shadow-sm">
-                                <strong class="text-primary"><i class="bi bi-person-badge-fill me-1"></i>Yönetici Yanıtı:</strong><br>
-                                {{ feedback.admin_note }}
+                            <div class="p-3 bg-white border-start border-4 border-primary rounded shadow-sm">
+                                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-1">
+                                    <strong class="text-primary"><i class="bi bi-person-badge-fill me-1"></i>Kurum Yönetimi Yanıtı:</strong>
+                                    {% if feedback.admin_reply_accuracy_true %}
+                                    <div>
+                                        <span class="badge bg-success">%{{ feedback.admin_reply_accuracy_true }} Doğru / Yeterli</span>
+                                        <span class="badge bg-secondary">%{{ feedback.admin_reply_accuracy_false }} Eksik</span>
+                                    </div>
+                                    {% endif %}
+                                </div>
+                                <p class="mb-1">{{ feedback.admin_note }}</p>
+                                {% if feedback.admin_reply_evaluation %}
+                                <small class="text-muted fst-italic"><i class="bi bi-robot me-1"></i>AI Yanıt Değerlendirmesi: {{ feedback.admin_reply_evaluation }}</small>
+                                {% endif %}
                             </div>
                         {% endif %}
                     </div>
                 {% endif %}
             </div>
-            
+
             <div class="card-footer bg-transparent border-0 text-center pb-4">
-                <a href="{% url 'student_form' %}" class="text-secondary text-decoration-none small"><i class="bi bi-arrow-left me-1"></i>Yeni Bildirim Formuna Dön</a>
+                <a href="{% url 'student_form' %}" class="text-secondary text-decoration-none small"><i class="bi bi-arrow-left me-1"></i>Ana Sayfaya Dön</a>
             </div>
         </div>
-        
-        <div class="text-center pb-4 text-muted small">
-            <strong>Samsun Üniversitesi</strong> - Arka Yüz Yazılım Geliştirme<br>
-            <span class="badge bg-secondary mt-2 p-2"><i class="bi bi-code-slash me-1"></i> Geliştirici: Ömer Faruk Özcan</span>
-        </div>
     </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
 </body>
 </html>

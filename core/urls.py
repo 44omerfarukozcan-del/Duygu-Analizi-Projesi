@@ -10,3 +10,4 @@ urlpatterns = [
     # Kendi uygulamamız
     path('', include('analyzer.urls')),
 ]
+

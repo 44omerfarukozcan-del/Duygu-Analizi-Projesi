@@ -1,0 +1,190 @@
+import logging
+import secrets
+from datetime import timedelta
+from typing import Optional, Tuple
+
+from django.conf import settings
+from django.core.mail import EmailMultiAlternatives
+from django.utils import timezone
+
+from .models import EmailVerificationCode
+
+logger = logging.getLogger(__name__)
+
+BANNED_EMAIL_DOMAINS = {
+    'yopmail.com', 'tempmail.com', 'temp-mail.org', '10minutemail.com',
+    'guerrillamail.com', 'mailinator.com', 'throwawaymail.com',
+    'sharklasers.com', 'trashmail.com', 'getnada.com', 'dispostable.com',
+    'maildrop.cc', 'fakeinbox.com', 'mohmal.com',
+}
+
+
+def validate_email_domain(email: str) -> Tuple[bool, str]:
+    clean = (email or '').strip().lower()
+    if not clean or '@' not in clean or '.' not in clean.split('@')[-1]:
+        return False, "Lütfen geçerli bir e-posta adresi girin."
+    domain = clean.split('@')[-1]
+    if domain in BANNED_EMAIL_DOMAINS:
+        return False, "Geçici veya sahte e-posta adresleri kullanılamaz. Lütfen gerçek bir e-posta adresi girin."
+    return True, ""
+
+
+def generate_six_digit_code() -> str:
+    return f"{secrets.randbelow(900000) + 100000:06d}"
+
+
+def create_and_send_verification_code(
+    email: str,
+    purpose: str,
+    user=None,
+    cooldown_seconds: int = 30,
+) -> Tuple[bool, str, Optional[EmailVerificationCode]]:
+    """
+    6 haneli doğrulama kodu üretir, veritabanına kaydeder ve mevcut Gmail SMTP üzerinden gönderir.
+    """
+    clean_email = (email or '').strip().lower()
+    ok, err = validate_email_domain(clean_email)
+    if not ok:
+        return False, err, None
+
+    # Spam koruması: aynı e-posta ve amaç için kısa bekleme süresi
+    recent = EmailVerificationCode.objects.filter(
+        email=clean_email,
+        purpose=purpose,
+        created_at__gte=timezone.now() - timedelta(seconds=cooldown_seconds),
+    ).first()
+    if recent and not recent.is_used:
+        kalan = max(1, int(cooldown_seconds - (timezone.now() - recent.created_at).total_seconds()))
+        return False, f"Yeni kod istemeden önce lütfen {kalan} saniye bekleyin.", None
+
+    # Eski kullanılmamış kodları iptal et
+    EmailVerificationCode.objects.filter(
+        email=clean_email,
+        purpose=purpose,
+        is_used=False,
+    ).update(is_used=True)
+
+    code = generate_six_digit_code()
+    record = EmailVerificationCode.objects.create(
+        email=clean_email,
+        code=code,
+        purpose=purpose,
+        user=user,
+        expires_at=timezone.now() + timedelta(minutes=10),
+    )
+
+    if purpose == EmailVerificationCode.PURPOSE_REGISTER:
+        subject = f"Kurum Sesi - Üyelik Doğrulama Kodunuz: {code}"
+        title = "Üyelik E-Posta Doğrulaması"
+        intro = "Kurum Sesi topluluğuna hoş geldiniz! Hesabınızı aktifleştirmek ve kurum akışlarında yorum/gönderi paylaşabilmek için doğrulama kodunuz:"
+    else:
+        subject = f"Kurum Sesi - Şikayet Gönderim Doğrulama Kodunuz: {code}"
+        title = "Hızlı Şikayet / Geri Bildirim Doğrulama Kodu"
+        intro = "Üyelik oluşturmadan şikayet veya geri bildiriminizi güvenle iletebilmek için tek kullanımlık doğrulama kodunuz:"
+
+    text_body = (
+        f"Merhaba,\n\n{intro}\n\n"
+        f"Doğrulama Kodunuz: {code}\n\n"
+        f"Bu kod 10 dakika boyunca geçerlidir. İşlemi siz başlatmadıysanız bu e-postayı dikkate almayabilirsiniz.\n\n"
+        f"Kurum Sesi Platformu"
+    )
+
+    html_body = f"""
+    <div style="font-family: 'Segoe UI', Arial, sans-serif; max-width: 520px; margin: 0 auto; background: #f8fafc; padding: 24px; border-radius: 12px;">
+        <div style="background: #0d6efd; color: #ffffff; padding: 18px 24px; border-radius: 10px 10px 0 0; text-align: center;">
+            <h2 style="margin: 0; font-size: 20px;">Kurum Sesi</h2>
+            <p style="margin: 4px 0 0; font-size: 13px; opacity: 0.9;">{title}</p>
+        </div>
+        <div style="background: #ffffff; padding: 24px; border-radius: 0 0 10px 10px; border: 1px solid #e2e8f0;">
+            <p style="color: #334155; font-size: 15px; line-height: 1.6;">{intro}</p>
+            <div style="text-align: center; margin: 24px 0;">
+                <span style="display: inline-block; font-size: 32px; letter-spacing: 8px; font-weight: 700; color: #0d6efd; background: #eff6ff; padding: 14px 28px; border-radius: 10px; border: 2px dashed #93c5fd;">
+                    {code}
+                </span>
+            </div>
+            <p style="color: #64748b; font-size: 13px; text-align: center;">
+                Bu kod <strong>10 dakika</strong> boyunca geçerlidir ve tek kullanımlıktır.
+            </p>
+        </div>
+    </div>
+    """
+
+    try:
+        msg = EmailMultiAlternatives(
+            subject=subject,
+            body=text_body,
+            from_email=settings.DEFAULT_FROM_EMAIL,
+            to=[clean_email],
+        )
+        msg.attach_alternative(html_body, "text/html")
+        msg.send(fail_silently=False)
+        return True, f"6 haneli doğrulama kodu {clean_email} adresine gönderildi.", record
+    except Exception as exc:
+        logger.exception("SMTP doğrulama kodu gönderim hatası: %s", exc)
+        record.is_used = True
+        record.save(update_fields=['is_used'])
+        return False, f"E-posta gönderilemedi (SMTP hatası). Lütfen e-posta ayarlarınızı kontrol edin: {exc}", None
+
+
+def verify_code(email: str, code: str, purpose: str) -> Tuple[bool, str, Optional[EmailVerificationCode]]:
+    clean_email = (email or '').strip().lower()
+    clean_code = (code or '').strip()
+
+    if not clean_email or not clean_code:
+        return False, "E-posta adresi ve 6 haneli doğrulama kodu gereklidir.", None
+
+    record = EmailVerificationCode.objects.filter(
+        email=clean_email,
+        purpose=purpose,
+        is_used=False,
+    ).order_by('-created_at').first()
+
+    if not record:
+        return False, "Bu e-posta adresi için aktif bir doğrulama kodu bulunamadı. Lütfen yeni kod isteyin.", None
+
+    if timezone.now() > record.expires_at:
+        record.is_used = True
+        record.save(update_fields=['is_used'])
+        return False, "Doğrulama kodunun süresi dolmuş (10 dakika). Lütfen yeni kod isteyin.", None
+
+    if record.attempts >= 5:
+        record.is_used = True
+        record.save(update_fields=['is_used'])
+        return False, "Çok fazla hatalı deneme yapıldı. Lütfen yeni doğrulama kodu isteyin.", None
+
+    if record.code != clean_code:
+        record.attempts += 1
+        record.save(update_fields=['attempts'])
+        kalan = max(0, 5 - record.attempts)
+        return False, f"Doğrulama kodu hatalı! Kalan deneme hakkı: {kalan}", None
+
+    record.is_used = True
+    record.save(update_fields=['is_used'])
+    return True, "Doğrulama başarılı.", record
+
+
+def send_feedback_resolved_email(feedback) -> bool:
+    if not feedback.student_email:
+        return False
+    subject = f"{feedback.institution.name} - Bildiriminiz Çözüldü ({feedback.tracking_code})"
+    body = (
+        f"Merhaba,\n\n"
+        f"{feedback.institution.name} kurumuna iletmiş olduğunuz bildirim yönetim tarafından incelenmiş ve çözülmüştür.\n\n"
+        f"Takip Kodu: {feedback.tracking_code}\n"
+        f"Kategori: {feedback.category}\n"
+        f"İletilen Mesaj: {feedback.text}\n"
+        f"Yönetici Yanıtı: {feedback.admin_note or 'Belirtilmedi'}\n\n"
+        f"İyi günler dileriz.\nKurum Sesi Platformu"
+    )
+    try:
+        msg = EmailMultiAlternatives(
+            subject=subject,
+            body=body,
+            from_email=settings.DEFAULT_FROM_EMAIL,
+            to=[feedback.student_email],
+        )
+        msg.send(fail_silently=False)
+        return True
+    except Exception as exc:
+        logger.warning("Çözüldü bilgilendirme e-postası gönderilemedi: %s", exc)
+        return False

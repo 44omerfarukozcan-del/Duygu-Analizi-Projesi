@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Üye Girişi | Kurum Sesi</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
+    <style>
+        body {
+            background: #f1f5f9;
+            min-height: 100vh;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        .auth-card {
+            border: none;
+            border-radius: 18px;
+            box-shadow: 0 15px 35px rgba(15, 23, 42, 0.1);
+        }
+    </style>
+</head>
+<body>
+    {% include "analyzer/_navbar.html" %}
+
+    <div class="container py-5" style="max-width: 460px;">
+        <div class="card auth-card overflow-hidden">
+            <div class="card-header text-white text-center p-4" style="background: linear-gradient(135deg, #0f172a 0%, #1d4ed8 100%);">
+                <i class="bi bi-person-circle fs-1 text-warning"></i>
+                <h4 class="fw-bold mt-2 mb-1">Topluluk Üye Girişi</h4>
+                <p class="small text-white-50 mb-0">Kurum sayfalarında yorum ve gönderi paylaşmak için oturum açın.</p>
+            </div>
+            <div class="card-body p-4 p-md-5 bg-white">
+                {% if error %}
+                <div class="alert alert-danger small"><i class="bi bi-exclamation-triangle-fill me-1"></i>{{ error }}</div>
+                {% endif %}
+
+                <form method="POST">
+                    {% csrf_token %}
+                    {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+                    <div class="mb-3">
+                        <label class="form-label fw-bold text-secondary small">Kullanıcı Adı veya E-Posta</label>
+                        <input type="text" name="identifier" value="{{ identifier }}" class="form-control" placeholder="Kullanıcı adınız veya e-postanız" required>
+                    </div>
+                    <div class="mb-4">
+                        <label class="form-label fw-bold text-secondary small">Şifre</label>
+                        <input type="password" name="password" class="form-control" required>
+                    </div>
+                    <button type="submit" class="btn btn-primary w-100 py-2 fw-bold">
+                        <i class="bi bi-box-arrow-in-right me-1"></i>Giriş Yap
+                    </button>
+                </form>
+
+                <hr class="my-4">
+                <div class="text-center small">
+                    Henüz üye değil misiniz?
+                    <a href="{% url 'member_register' %}" class="fw-bold text-decoration-none">E-Posta ile Üye Ol</a><br>
+                    <a href="{% url 'student_form' %}#hizli-sikayet" class="text-muted text-decoration-none d-inline-block mt-2">
+                        <i class="bi bi-lightning-charge-fill text-warning me-1"></i>Üyelik açmadan kodla hızlı şikayet yaz
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>
