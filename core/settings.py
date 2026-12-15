@@ -121,13 +121,21 @@ USE_TZ = True
 
 # --- STATİK VE MEDYA DOSYALARI ---
 STATIC_URL = '/static/'
-STATICFILES_DIRS = [BASE_DIR / "static"] 
-STATIC_ROOT = BASE_DIR / 'staticfiles'   
+STATICFILES_DIRS = [BASE_DIR / "static"] if (BASE_DIR / "static").exists() else []
+STATIC_ROOT = BASE_DIR / 'staticfiles'
 
 MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
+# --- HIZ SINIRLAMA (RATE LIMIT) ÖNBELLEĞİ ---
+CACHES = {
+    'default': {
+        'BACKEND': 'django.core.cache.backends.locmem.LocMemCache',
+        'LOCATION': 'kurumsesi-ratelimit',
+    }
+}
 
 
 # --- E-POSTA (SMTP / OPSIYONEL RESEND API) AYARLARI ---
@@ -167,11 +175,14 @@ LOGGING = {
     },
 }
 
-# --- GÜVENLİK VE HTTPS AYARLARI (CANLI ORTAMDA AÇILACAK) ---
-# SECURE_SSL_REDIRECT = True
-# SESSION_COOKIE_SECURE = True
-# CSRF_COOKIE_SECURE = True
-# SECURE_BROWSER_XSS_FILTER = True
+# --- GÜVENLİK VE HTTPS AYARLARI (CANLI ORTAMDA OTOMATİK AKTİF) ---
+SECURE_CONTENT_TYPE_NOSNIFF = True
+X_FRAME_OPTIONS = 'DENY'
+SESSION_COOKIE_HTTPONLY = True
+if not DEBUG:
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    SECURE_REFERRER_POLICY = 'same-origin'
 
 # --- ASENKRON GÖREV YÖNETİMİ (YAPAY ZEKA İÇİN - CELERY & REDIS) ---
 # CELERY_BROKER_URL = 'redis://localhost:6379/0'

@@ -27,7 +27,7 @@
             <div class="card-header text-white text-center p-4" style="background: linear-gradient(135deg, #0f172a 0%, #1d4ed8 100%);">
                 <i class="bi bi-person-circle fs-1 text-warning"></i>
                 <h4 class="fw-bold mt-2 mb-1">Topluluk Üye Girişi</h4>
-                <p class="small text-white-50 mb-0">Kurum sayfalarında yorum ve gönderi paylaşmak için oturum açın.</p>
+                <p class="small text-white opacity-75 mb-0">Kurum sayfalarında yorum ve gönderi paylaşmak için oturum açın.</p>
             </div>
             <div class="card-body p-4 p-md-5 bg-white">
                 {% if error %}
@@ -52,6 +52,9 @@
 
                 <hr class="my-4">
                 <div class="text-center small">
+                    <a href="{% url 'password_reset' %}" class="text-muted text-decoration-none d-inline-block mb-2">
+                        <i class="bi bi-question-circle me-1"></i>Şifremi Unuttum
+                    </a><br>
                     Henüz üye değil misiniz?
                     <a href="{% url 'member_register' %}" class="fw-bold text-decoration-none">E-Posta ile Üye Ol</a><br>
                     <a href="{% url 'student_form' %}#hizli-sikayet" class="text-muted text-decoration-none d-inline-block mt-2">

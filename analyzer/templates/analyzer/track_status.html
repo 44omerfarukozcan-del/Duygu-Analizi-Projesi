@@ -27,7 +27,7 @@
                     {% csrf_token %}
                     <div class="input-group mb-3">
                         <span class="input-group-text bg-light"><i class="bi bi-ticket-detailed-fill text-secondary"></i></span>
-                        <input type="text" name="tracking_code" value="{{ code }}" class="form-control form-control-lg text-uppercase font-monospace" placeholder="Örn: A1B2C3D4" required>
+                        <input type="text" name="tracking_code" value="{{ code }}" class="form-control text-uppercase font-monospace" placeholder="Takip kodu (Örn: A1B2C3D4)" required>
                         <button class="btn btn-primary px-4 fw-semibold" type="submit">Sorgula</button>
                     </div>
                 </form>

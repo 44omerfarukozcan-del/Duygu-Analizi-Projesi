@@ -411,3 +411,51 @@ class KurumSesiPlatformTests(TestCase):
         self.assertContains(feed_html, 'Doğrulanmış Hesap')
         self.assertContains(feed_html, 'Kargonuz bugün dağıtıma çıkarıldı')
 
+    def test_security_open_redirect_spam_filter_and_progress_bar_dot_locale(self):
+        # 1. Open Redirect engellenmeli
+        user = User.objects.create_user(username='secuser', email='sec@samsun.edu.tr', password='SecPassword1')
+        UserProfile.objects.create(user=user, is_email_verified=True)
+        resp = self.client.post(reverse('member_login'), {
+            'identifier': 'secuser',
+            'password': 'SecPassword1',
+            'next': 'https://evil.example.com/phish',
+        })
+        self.assertRedirects(resp, reverse('student_form'))
+
+        # 2. Spam/scam link ve anlamsız tuşlama engellenmeli
+        spam_resp = self.client.post(reverse('create_member_feedback', args=[self.inst_a.id]), {
+            'category': 'İnternet',
+            'text': 'READ THE NEWS $50,000,000 PER MONTH https://telegra.ph/scam',
+        })
+        self.assertEqual(spam_resp.status_code, 302)
+        self.assertEqual(Feedback.objects.filter(author=user).count(), 0)
+
+        gib_resp = self.client.post(reverse('create_member_feedback', args=[self.inst_a.id]), {
+            'category': 'İnternet',
+            'text': 'Kfkwkdjej',
+        })
+        self.assertEqual(gib_resp.status_code, 302)
+        self.assertEqual(Feedback.objects.filter(author=user).count(), 0)
+
+        # 3. Türkçe yerel ayarda bile CSS progress bar genişliği nokta (.) ile üretilmeli (virgül değil!)
+        fb = Feedback.objects.create(
+            institution=self.inst_a,
+            category='Yemekhane',
+            text='Yemekhane bugün çok düzenli ve temizdi, teşekkürler.',
+            sentiment='Olumlu',
+            score=92.5,
+            ai_accuracy_true=92.5,
+            ai_accuracy_false=7.5,
+            is_public=True,
+        )
+        html = self.client.get(reverse('institution_feed', args=[self.inst_a.id])).content.decode('utf-8')
+        self.assertIn('width: 92.5%;', html)
+        self.assertIn('width: 7.5%;', html)
+        self.assertNotIn('width: 92,5%;', html)
+
+        # 4. Çift tıklamayla 15 sn içinde aynı yorum 2 kez eklenmemeli
+        self.client.post(reverse('add_comment', args=[fb.id]), {'comment_text': 'Ben de çok beğendim.'})
+        self.client.post(reverse('add_comment', args=[fb.id]), {'comment_text': 'Ben de çok beğendim.'})
+        self.assertEqual(FeedbackComment.objects.filter(feedback=fb).count(), 1)
+
+

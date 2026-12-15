@@ -313,6 +313,46 @@ def detect_personal_info_regex(text: str) -> tuple[bool, str]:
     return False, ''
 
 
+SPAM_PATTERNS = [
+    r'telegra\.ph',
+    r'\$[0-9,]{4,}',
+    r'google\s*(1st|first)\s*page',
+    r'google.?s\s+search\s+index',
+    r'online\s+visibility',
+    r'rank\s+higher\s+on\s+google',
+    r'seo\s+(service|agency|offer|package)',
+    r'crypto\s+profit|bitcoin\s+double',
+]
+
+
+def detect_spam_or_gibberish(text: str) -> tuple[bool, str]:
+    """
+    Reklam/SEO spam linklerini ve anlamsız rastgele tuşlamaları tespit eder.
+    """
+    clean = (text or '').strip()
+    if len(clean) < 5:
+        return True, "Metin anlamlı bir geri bildirim oluşturmak için çok kısa."
+
+    low = clean.lower()
+    for pat in SPAM_PATTERNS:
+        if re.search(pat, low, flags=re.IGNORECASE):
+            return True, "Reklam, SEO spam veya şüpheli bağlantı tespit edildiği için gönderim reddedildi."
+
+    words = re.findall(r'[a-zA-ZçğıöşüÇĞİÖŞÜ]+', low)
+    if not words:
+        return True, "Lütfen anlamlı kelimeler içeren bir açıklama yazın."
+
+    # Türkçe/İngilizce ünlü harf oranı çok düşük tek kelimelik/anlamsız tuşlama kontrolü
+    vowels = set('aeıioöuü')
+    letters = ''.join(words)
+    if len(letters) >= 6:
+        vowel_ratio = sum(1 for ch in letters if ch in vowels) / len(letters)
+        if vowel_ratio < 0.14 and len(words) <= 4:
+            return True, "Metin anlamsız rastgele karakter dizisi olarak algılandı. Lütfen anlaşılır bir Türkçe açıklama yazın."
+
+    return False, ''
+
+
 def _analyze_with_gemini(text: str, category: str, institution_name: str) -> Optional[Dict[str, Any]]:
     prompt = f"""Sen Türkiye'deki üniversiteler ve kurumlar için çalışan kıdemli bir Yapay Zeka Geri Bildirim Analisti ve Kurumsal Danışmansın.
 Aşağıdaki kullanıcı geri bildirimini derinlemesine analiz et ve YALNIZCA geçerli bir JSON nesnesi döndür.

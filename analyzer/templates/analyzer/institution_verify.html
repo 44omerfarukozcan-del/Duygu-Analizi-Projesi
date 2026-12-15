@@ -42,7 +42,7 @@
                     <input type="hidden" name="action" value="verify">
                     <div class="mb-3">
                         <label class="form-label fw-bold text-secondary small">Resmi Kurumsal E-Posta</label>
-                        <input type="email" name="email" value="{{ email }}" class="form-control" required>
+                        <input type="email" name="email" value="{{ email }}" class="form-control" placeholder="iletisim@kurumunuz.com" required>
                     </div>
                     <div class="mb-4">
                         <label class="form-label fw-bold text-secondary small">6 Haneli Kurumsal Doğrulama Kodu</label>
@@ -61,6 +61,11 @@
                         <i class="bi bi-arrow-repeat me-1"></i>Kodu Tekrar Gönder
                     </button>
                 </form>
+
+                <div class="text-center mt-4 small">
+                    <a href="{% url 'institution_register' %}" class="text-decoration-none me-2">Kurum Kaydına Dön</a> •
+                    <a href="{% url 'login' %}" class="text-decoration-none ms-2">Kurum Girişi</a>
+                </div>
             </div>
         </div>
     </div>

@@ -1,5 +1,6 @@
 import json
 import logging
+import re
 import secrets
 import urllib.error
 import urllib.parse
@@ -32,10 +33,18 @@ def normalize_website_and_domain(raw_url: str) -> Tuple[str, str]:
     raw = (raw_url or '').strip()
     if not raw:
         return '', ''
-    if not raw.startswith(('http://', 'https://')):
+    # Tehlikeli şemaları (javascript:, data:, file:, vb.) açıkça engelle
+    low_raw = raw.lower()
+    if re.match(r'^[a-z][a-z0-9+.\-]*:', low_raw) and not low_raw.startswith(('http://', 'https://')):
+        return '', ''
+    if not low_raw.startswith(('http://', 'https://')):
         raw = 'https://' + raw
     parsed = urllib.parse.urlparse(raw)
+    if parsed.scheme not in ('http', 'https'):
+        return '', ''
     host = (parsed.netloc or '').lower().strip()
+    if '@' in host:
+        return '', ''
     if ':' in host:
         host = host.split(':', 1)[0]
     if host.startswith('www.'):

@@ -1,16 +1,21 @@
 import csv
 import json
 import re
+from datetime import timedelta
 
 from django.contrib import messages
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
+from django.core.cache import cache
+from django.core.paginator import Paginator
 from django.db.models import Avg, Count, Q
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
+from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
@@ -19,6 +24,7 @@ from .ai_service import (
     analyze_feedback_advanced,
     analyze_short_comment,
     detect_personal_info_regex,
+    detect_spam_or_gibberish,
     evaluate_admin_reply,
 )
 from .email_service import (
@@ -52,6 +58,34 @@ CATEGORIES = [
     'Güvenlik',
     'Diğer',
 ]
+
+
+def _safe_next_url(request, raw_url: str, fallback: str) -> str:
+    candidate = (raw_url or '').strip()
+    if candidate and url_has_allowed_host_and_scheme(
+        candidate,
+        allowed_hosts={request.get_host()},
+        require_https=request.is_secure(),
+    ):
+        return candidate
+    return fallback
+
+
+def _get_client_ip(request) -> str:
+    xff = request.META.get('HTTP_X_FORWARDED_FOR', '')
+    if xff:
+        return xff.split(',')[0].strip()
+    return request.META.get('REMOTE_ADDR', 'unknown')
+
+
+def _is_rate_limited(request, scope: str, limit: int, window_seconds: int) -> bool:
+    ip = _get_client_ip(request)
+    key = f"rl:{scope}:{ip}"
+    count = cache.get(key, 0)
+    if count >= limit:
+        return True
+    cache.set(key, count + 1, timeout=window_seconds)
+    return False
 
 
 def _get_or_create_profile(user):
@@ -180,7 +214,13 @@ def _create_feedback_with_ai(
     )
 
 
-def _build_institution_feed_context(selected_institution, sentiment_filter='', search_query='', current_user=None):
+def _build_institution_feed_context(
+    selected_institution,
+    sentiment_filter='',
+    search_query='',
+    current_user=None,
+    page_number=1,
+):
     all_inst_qs = Feedback.objects.filter(institution=selected_institution)
     hidden_count = all_inst_qs.filter(is_public=False).count()
 
@@ -211,6 +251,9 @@ def _build_institution_feed_context(selected_institution, sentiment_filter='', s
             | Q(tracking_code__icontains=search_query)
         )
 
+    paginator = Paginator(filtered_qs, 10)
+    page_obj = paginator.get_page(page_number)
+
     is_owner_manager = (
         is_institution_manager(current_user)
         and current_user.profile.institution_id == selected_institution.id
@@ -218,7 +261,8 @@ def _build_institution_feed_context(selected_institution, sentiment_filter='', s
 
     return {
         'selected_institution': selected_institution,
-        'feed_feedbacks': filtered_qs,
+        'feed_feedbacks': page_obj,
+        'page_obj': page_obj,
         'feed_stats': {
             'total': total_count,
             'pos': pos_count,
@@ -288,8 +332,10 @@ def student_form(request):
             hata_mesaji = "Lütfen kayıtlı bir kurum seçin VEYA şikayet etmek istediğiniz kurum adını / web sitesi bağlantısını yazın."
         elif not category or not text:
             hata_mesaji = "Lütfen kategori ve açıklama alanlarını eksiksiz doldurun."
-        elif len(text) < 5:
-            hata_mesaji = "Lütfen şikayet veya önerinizi en az 5 karakter olacak şekilde yazın."
+        elif len(text) > 3000:
+            hata_mesaji = "Açıklama metni en fazla 3000 karakter olabilir."
+        elif detect_spam_or_gibberish(text)[0]:
+            hata_mesaji = detect_spam_or_gibberish(text)[1]
         elif not code:
             hata_mesaji = "Lütfen önce e-posta adresinize doğrulama kodu isteyip 6 haneli kodu girin."
         else:
@@ -347,12 +393,14 @@ def student_form(request):
     if selected_institution:
         sentiment_filter = request.GET.get('duygu', '').strip()
         search_query = request.GET.get('q', '').strip()
+        page_number = request.GET.get('sayfa', 1)
         context.update(
             _build_institution_feed_context(
                 selected_institution,
                 sentiment_filter,
                 search_query,
                 current_user=request.user,
+                page_number=page_number,
             )
         )
 
@@ -364,6 +412,7 @@ def institution_feed(request, institution_id):
     selected_institution = get_object_or_404(Institution, id=institution_id, is_active=True)
     sentiment_filter = request.GET.get('duygu', '').strip()
     search_query = request.GET.get('q', '').strip()
+    page_number = request.GET.get('sayfa', 1)
 
     context = {
         'kurumlar': _get_annotated_institutions(),
@@ -377,6 +426,7 @@ def institution_feed(request, institution_id):
             sentiment_filter,
             search_query,
             current_user=request.user,
+            page_number=page_number,
         )
     )
     return render(request, 'analyzer/institution_feed.html', context)
@@ -385,6 +435,11 @@ def institution_feed(request, institution_id):
 @require_POST
 def send_feedback_code(request):
     """Üyeliksiz hızlı şikayet formu için e-posta üzerinden 6 haneli doğrulama kodu gönderir."""
+    if _is_rate_limited(request, 'send_code', limit=12, window_seconds=600):
+        return JsonResponse(
+            {'ok': False, 'message': 'Çok fazla doğrulama kodu isteği gönderildi. Lütfen birkaç dakika sonra tekrar deneyin.'},
+            status=429,
+        )
     email = ''
     if request.content_type and 'application/json' in request.content_type:
         try:
@@ -424,8 +479,15 @@ def create_open_member_feedback(request):
     text = request.POST.get('text', '').strip()
     keep_private = request.POST.get('keep_private') == 'on'
 
-    if not category or len(text) < 5:
-        messages.error(request, "Lütfen kategori seçin ve en az 5 karakterlik bir geri bildirim yazın.")
+    if not category or not text:
+        messages.error(request, "Lütfen kategori seçin ve geri bildirim metnini yazın.")
+        return redirect('student_form')
+    if len(text) > 3000:
+        messages.error(request, "Geri bildirim metni en fazla 3000 karakter olabilir.")
+        return redirect('student_form')
+    is_spam, spam_err = detect_spam_or_gibberish(text)
+    if is_spam:
+        messages.error(request, spam_err)
         return redirect('student_form')
 
     secilen_kurum, target_url = _resolve_or_create_institution(
@@ -483,8 +545,15 @@ def create_member_feedback(request, institution_id):
     text = request.POST.get('text', '').strip()
     keep_private = request.POST.get('keep_private') == 'on'
 
-    if not category or len(text) < 5:
-        messages.error(request, "Lütfen kategori seçin ve en az 5 karakterlik bir geri bildirim yazın.")
+    if not category or not text:
+        messages.error(request, "Lütfen kategori seçin ve geri bildirim metnini yazın.")
+        return redirect(feed_url)
+    if len(text) > 3000:
+        messages.error(request, "Geri bildirim metni en fazla 3000 karakter olabilir.")
+        return redirect(feed_url)
+    is_spam, spam_err = detect_spam_or_gibberish(text)
+    if is_spam:
+        messages.error(request, spam_err)
         return redirect(feed_url)
 
     yeni_kayit = _create_feedback_with_ai(
@@ -520,7 +589,8 @@ def add_comment(request, pk):
     - Doğrulanmış kurum yetkilisi kendi kurumunun bildirimine yorum yazarsa Mavi Tikli Resmi Yanıt olarak işaretlenir.
     """
     feedback = get_object_or_404(Feedback, id=pk, is_public=True)
-    next_url = request.POST.get('next') or reverse('institution_feed', args=[feedback.institution_id])
+    default_feed = reverse('institution_feed', args=[feedback.institution_id])
+    next_url = _safe_next_url(request, request.POST.get('next', ''), default_feed)
 
     if not request.user.is_authenticated:
         messages.warning(request, "Yorum yapabilmek için e-posta doğrulamalı üyelik ile giriş yapmalısınız.")
@@ -535,6 +605,9 @@ def add_comment(request, pk):
     if len(comment_text) < 2:
         messages.error(request, "Yorum metni en az 2 karakter olmalıdır.")
         return redirect(f"{next_url}#feedback-{feedback.id}")
+    if len(comment_text) > 1000:
+        messages.error(request, "Yorum metni en fazla 1000 karakter olabilir.")
+        return redirect(f"{next_url}#feedback-{feedback.id}")
 
     has_pii, pii_reason = detect_personal_info_regex(comment_text)
     if has_pii:
@@ -542,6 +615,17 @@ def add_comment(request, pk):
             request,
             f"Herkese açık yorumlarda kişisel veri paylaşılamaz. {pii_reason} Lütfen kişisel bilgileri çıkarıp tekrar deneyin.",
         )
+        return redirect(f"{next_url}#feedback-{feedback.id}")
+
+    # Çift tıklama ile aynı yorumun 15 saniye içinde 2 kez kaydedilmesini önle
+    recent_dup = FeedbackComment.objects.filter(
+        feedback=feedback,
+        user=request.user,
+        text=comment_text,
+        created_at__gte=timezone.now() - timedelta(seconds=15),
+    ).exists()
+    if recent_dup:
+        messages.info(request, "Bu yorum zaten gönderildi.")
         return redirect(f"{next_url}#feedback-{feedback.id}")
 
     is_official = (
@@ -569,6 +653,7 @@ def add_comment(request, pk):
 
 # --- KURUM ÜYELİĞİ & MAVİ TİK DOĞRULAMA SİSTEMİ ---
 
+@never_cache
 def institution_register(request):
     """
     Kurumların kendi resmi alan adlarına ait e-posta (@kurumdomaini.com) ile
@@ -775,6 +860,7 @@ def institution_verify(request):
 
 # --- BİREYSEL TOPLULUK ÜYELİĞİ ---
 
+@never_cache
 def member_register(request):
     """Şikayetvar topluluk akışı için e-posta doğrulamalı üye kayıt sayfası."""
     if request.user.is_authenticated and is_verified_member(request.user):
@@ -900,9 +986,11 @@ def member_verify_email(request):
     })
 
 
+@never_cache
 def member_login(request):
-    """Şikayetvar topluluğu üye girişi (kullanıcı adı veya e-posta ile)."""
-    next_url = request.GET.get('next') or request.POST.get('next') or ''
+    """Topluluk üye girişi (kullanıcı adı veya e-posta ile)."""
+    raw_next = request.GET.get('next') or request.POST.get('next') or ''
+    next_url = _safe_next_url(request, raw_next, '')
     if request.user.is_authenticated and is_verified_member(request.user):
         return redirect(next_url or 'student_form')
 
@@ -1048,7 +1136,7 @@ def update_status(request, pk):
         send_feedback_resolved_email(feedback)
 
     messages.success(request, f"{feedback.tracking_code} numaralı bildirim güncellendi.")
-    next_url = request.POST.get('next', '').strip()
+    next_url = _safe_next_url(request, request.POST.get('next', ''), '')
     if next_url:
         return redirect(next_url)
     return redirect('dashboard')
@@ -1149,9 +1237,13 @@ def export_to_excel(request):
 
 @api_view(['POST'])
 def api_analyze(request):
+    if _is_rate_limited(request, 'api_analyze', limit=20, window_seconds=60):
+        return Response({'hata': 'Çok fazla istek gönderildi. Lütfen 1 dakika sonra tekrar deneyin.'}, status=429)
     text = str(request.data.get('text', '')).strip()
     if not text:
         return Response({'hata': 'Metin gönderin.'}, status=400)
+    if len(text) > 2000:
+        return Response({'hata': 'Metin en fazla 2000 karakter olabilir.'}, status=400)
     category = str(request.data.get('category', 'Genel')).strip() or 'Genel'
     institution_name = str(request.data.get('institution', 'Kurum')).strip() or 'Kurum'
 

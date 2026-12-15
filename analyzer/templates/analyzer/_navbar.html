@@ -1,21 +1,21 @@
 <nav class="navbar navbar-expand-lg navbar-dark shadow-sm sticky-top" style="background: linear-gradient(90deg, #0f172a 0%, #1d4ed8 100%);">
     <div class="container">
-        <a class="navbar-brand fw-bold d-flex align-items-center" href="{% url 'student_form' %}">
+        <a class="navbar-brand fw-bold d-flex align-items-center text-white" href="{% url 'student_form' %}">
             <i class="bi bi-megaphone-fill me-2 text-warning"></i>Kurum Sesi
         </a>
-        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav">
+        <button class="navbar-toggler border-light border-opacity-50" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav" aria-controls="mainNav" aria-expanded="false" aria-label="Menü">
             <span class="navbar-toggler-icon"></span>
         </button>
-        <div class="collapse navbar-collapse" id="mainNav">
-            <ul class="navbar-nav me-auto mb-2 mb-lg-0">
+        <div class="collapse navbar-collapse py-2 py-lg-0" id="mainNav">
+            <ul class="navbar-nav me-auto mb-2 mb-lg-0 gap-lg-1">
                 <li class="nav-item">
-                    <a class="nav-link" href="{% url 'student_form' %}"><i class="bi bi-house-door me-1"></i>Ana Sayfa & Kurumlar</a>
+                    <a class="nav-link text-white fw-medium" href="{% url 'student_form' %}"><i class="bi bi-house-door me-1"></i>Ana Sayfa & Kurumlar</a>
                 </li>
                 <li class="nav-item">
-                    <a class="nav-link" href="{% url 'student_form' %}#hizli-sikayet"><i class="bi bi-lightning-charge-fill me-1 text-warning"></i>Şikayet Yaz</a>
+                    <a class="nav-link text-white fw-medium" href="{% url 'student_form' %}#hizli-sikayet"><i class="bi bi-lightning-charge-fill me-1 text-warning"></i>Şikayet Yaz</a>
                 </li>
                 <li class="nav-item">
-                    <a class="nav-link" href="{% url 'track_status' %}"><i class="bi bi-search me-1"></i>Takip Sorgula</a>
+                    <a class="nav-link text-white fw-medium" href="{% url 'track_status' %}"><i class="bi bi-search me-1"></i>Takip Sorgula</a>
                 </li>
                 <li class="nav-item">
                     <a class="nav-link text-info fw-semibold" href="{% url 'institution_register' %}">
@@ -23,7 +23,7 @@
                     </a>
                 </li>
             </ul>
-            <div class="d-flex align-items-center gap-2 flex-wrap">
+            <div class="d-flex align-items-center gap-2 flex-wrap mt-2 mt-lg-0 pb-2 pb-lg-0">
                 {% if request.user.is_authenticated %}
                     {% if is_manager or request.user.is_superuser %}
                         <a href="{% url 'dashboard' %}" class="btn btn-sm btn-warning fw-semibold">
@@ -46,7 +46,7 @@
                     <a href="{% url 'member_register' %}" class="btn btn-sm btn-warning fw-semibold text-dark">
                         <i class="bi bi-person-plus-fill me-1"></i>Üye Ol
                     </a>
-                    <a href="{% url 'login' %}" class="btn btn-sm btn-dark border-secondary">
+                    <a href="{% url 'login' %}" class="btn btn-sm btn-dark border-light border-opacity-25">
                         <i class="bi bi-shield-lock-fill me-1"></i>Kurum Girişi
                     </a>
                 {% endif %}
