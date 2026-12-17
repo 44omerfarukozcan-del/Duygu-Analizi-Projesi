@@ -1,19 +1,22 @@
-# Resmi Python imajını kullanıyoruz
+# Resmi hafif Python imaji (Ubuntu VM ve Docker icin hizli kurulum)
 FROM python:3.11-slim
 
-# Sistem gereksinimlerini güncelliyoruz (PostgreSQL ve Derin Öğrenme için)
-RUN apt-get update && apt-get install -y libpq-dev gcc
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    DJANGO_DEBUG=True \
+    DJANGO_ALLOWED_HOSTS=* \
+    AI_ENABLE_LOCAL_BERT=False
 
-# Çalışma dizinini ayarlıyoruz
 WORKDIR /app
 
-# Gereksinim dosyasını kopyalayıp kütüphaneleri kuruyoruz
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+# Hafif bagimliliklar (saniyeler icinde kurulur)
+COPY requirements.docker.txt .
+RUN pip install --no-cache-dir -r requirements.docker.txt
 
-# Projenin tüm kodlarını konteynere kopyalıyoruz
+# Proje dosyalarini kopyala
 COPY . .
 
-# Gunicorn ile Django'yu yayına alıyoruz (Dışarıdan gelen isteklere 8000 portunu açıyoruz)
 EXPOSE 8000
-CMD ["gunicorn", "--bind", "0.0.0.0:8000", "core.wsgi:application"]
+
+# Konteyner baslarken migration + demo verisi (bossa) + Gunicorn calistir
+CMD ["sh", "-c", "python manage.py migrate --noinput && python manage.py seed_demo && gunicorn --bind 0.0.0.0:8000 --workers 2 --timeout 60 core.wsgi:application"]

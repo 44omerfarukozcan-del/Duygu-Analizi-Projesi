@@ -32,7 +32,11 @@ SECRET_KEY = os.environ.get('DJANGO_SECRET_KEY', 'django-insecure-kendi-gizli-an
 DEBUG = os.environ.get('DJANGO_DEBUG', 'True').lower() in ('1', 'true', 'yes', 'on')
 
 # ALAN ADI İZNİ: Sisteme erişebilecek yasal adresler
-ALLOWED_HOSTS = ['kurumsesi.com', 'www.kurumsesi.com', 'localhost', '127.0.0.1']
+_env_hosts = os.environ.get('DJANGO_ALLOWED_HOSTS', '').strip()
+if _env_hosts:
+    ALLOWED_HOSTS = [h.strip() for h in _env_hosts.replace(',', ' ').split() if h.strip()]
+else:
+    ALLOWED_HOSTS = ['kurumsesi.com', 'www.kurumsesi.com', 'localhost', '127.0.0.1']
 
 CSRF_TRUSTED_ORIGINS = [
     'https://kurumsesi.com',
@@ -40,6 +44,11 @@ CSRF_TRUSTED_ORIGINS = [
     'http://localhost:8000',
     'http://127.0.0.1:8000',
 ]
+_env_csrf = os.environ.get('DJANGO_CSRF_TRUSTED_ORIGINS', '').strip()
+if _env_csrf:
+    CSRF_TRUSTED_ORIGINS.extend(
+        [o.strip() for o in _env_csrf.replace(',', ' ').split() if o.strip()]
+    )
 SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 
 INSTALLED_APPS = [

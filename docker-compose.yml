@@ -1,16 +1,13 @@
-version: '3.8'
-
 services:
   web:
     build: .
-    container_name: duygu-analizi-web
-    command: gunicorn core.wsgi:application --bind 0.0.0.0:8000
+    container_name: kurumsesi-web
     ports:
       - "8000:8000"
     volumes:
       - .:/app
-    env_file:
-      - .env
     environment:
       - DJANGO_DEBUG=True
-      - DJANGO_ALLOWED_HOSTS=localhost 127.0.0.1 [::1]
+      - DJANGO_ALLOWED_HOSTS=*
+      - AI_ENABLE_LOCAL_BERT=False
+    restart: unless-stopped
